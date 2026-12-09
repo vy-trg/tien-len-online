@@ -5,6 +5,23 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: tienlen
+          POSTGRES_PASSWORD: tienlen
+          POSTGRES_DB: tienlen_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tienlen -d tienlen_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://tienlen:tienlen@localhost:5432/tienlen_test
+      TEST_DATABASE_URL: postgres://tienlen:tienlen@localhost:5432/tienlen_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -14,4 +31,5 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm run migrate
       - run: npm test
