@@ -1,5 +1,31 @@
 {
   "name": "@tien-len/server",
   "private": true,
-  "version": "0.0.0"
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc --noEmit",
+    "start": "node --import tsx src/index.ts",
+    "typecheck": "tsc -p .",
+    "migrate": "tsx src/db/migrate.ts"
+  },
+  "dependencies": {
+    "@tien-len/rules": "*",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "pg": "^8.23.1",
+    "socket.io": "^4.8.4",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "socket.io-client": "^4.8.4"
+  }
 }
