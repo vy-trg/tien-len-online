@@ -1,0 +1,79 @@
+import type { RoomState } from "./game/events";
+
+export interface Room {
+  readonly gameId: string;
+  readonly code: string;
+  state: RoomState;
+  /** Next free seq in this game's event log. */
+  nextSeq: number;
+  lastActivity: number;
+  /** Runs `fn` after every earlier job of this room has finished, so actions never interleave. */
+  run<T>(fn: () => Promise<T>): Promise<T>;
+}
+
+export const IDLE_MS = 30 * 60 * 1000;
+
+export function createRoom(init: {
+  gameId: string;
+  code: string;
+  state: RoomState;
+  nextSeq: number;
+  now: number;
+}): Room {
+  let tail: Promise<unknown> = Promise.resolve();
+  return {
+    gameId: init.gameId,
+    code: init.code,
+    state: init.state,
+    nextSeq: init.nextSeq,
+    lastActivity: init.now,
+    run(fn) {
+      const result = tail.then(fn, fn);
+      tail = result.catch(() => undefined);
+      return result;
+    },
+  };
+}
+
+export class RoomRegistry {
+  private readonly rooms = new Map<string, Room>();
+  /** Codes handed out for rooms still being created, so two creates can't pick the same one. */
+  private readonly reserved = new Set<string>();
+
+  has(code: string): boolean {
+    return this.rooms.has(code) || this.reserved.has(code);
+  }
+
+  get(code: string): Room | undefined {
+    return this.rooms.get(code);
+  }
+
+  reserve(code: string): void {
+    this.reserved.add(code);
+  }
+
+  release(code: string): void {
+    this.reserved.delete(code);
+  }
+
+  add(room: Room): void {
+    this.reserved.delete(room.code);
+    this.rooms.set(room.code, room);
+  }
+
+  get size(): number {
+    return this.rooms.size;
+  }
+
+  /** Removes rooms idle for at least `idleMs`; returns their codes. */
+  sweep(now: number, idleMs: number = IDLE_MS): string[] {
+    const removed: string[] = [];
+    for (const [code, room] of this.rooms) {
+      if (now - room.lastActivity >= idleMs) {
+        this.rooms.delete(code);
+        removed.push(code);
+      }
+    }
+    return removed;
+  }
+}
