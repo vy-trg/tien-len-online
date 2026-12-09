@@ -1,0 +1,156 @@
+import { type Card, cardValue } from "./cards";
+import { beats } from "./beats";
+import { classify, type ValidCombo } from "./combos";
+import { firstGameLeader, laterGameLeader } from "./leader";
+
+/**
+ * Seats are numbered 0..seats-1 and play goes counter-clockwise:
+ * the next seat after `seat` is (seat - 1 + seats) % seats.
+ */
+export const nextSeat = (seat: number, seats: number): number => (seat - 1 + seats) % seats;
+
+export interface TablePlay {
+  readonly seat: number;
+  readonly cards: readonly Card[];
+  readonly combo: ValidCombo;
+}
+
+export interface GameState {
+  readonly seats: number;
+  /** Indexed by seat. */
+  readonly hands: readonly (readonly Card[])[];
+  readonly whoseTurn: number;
+  /** The play to beat; null when whoseTurn is leading a new round. */
+  readonly table: TablePlay | null;
+  /** Seats that passed in the current round (locked out until it ends). */
+  readonly passed: readonly number[];
+  /** Seats in the order they emptied their hand. Complete (length === seats) when the game is over. */
+  readonly finished: readonly number[];
+  readonly isFirstGameFirstPlay: boolean;
+  /** The card the very first play of the first game must include. */
+  readonly requiredCard: Card | null;
+}
+
+export type Action =
+  | { readonly type: "play"; readonly seat: number; readonly cards: readonly Card[] }
+  | { readonly type: "pass"; readonly seat: number };
+
+export type RejectReason =
+  | "NOT_YOUR_TURN"
+  | "INVALID_COMBO"
+  | "DOES_NOT_BEAT"
+  | "MUST_INCLUDE_REQUIRED_CARD"
+  | "PASSED_THIS_ROUND"
+  | "CARDS_NOT_IN_HAND"
+  | "CANNOT_PASS_WHEN_LEADING";
+
+export type Result = { ok: true; state: GameState } | { ok: false; reason: RejectReason };
+
+const reject = (reason: RejectReason): Result => ({ ok: false, reason });
+
+export function startFirstGame(hands: readonly (readonly Card[])[]): GameState {
+  const { seat, requiredCard } = firstGameLeader(hands);
+  return {
+    seats: hands.length,
+    hands,
+    whoseTurn: seat,
+    table: null,
+    passed: [],
+    finished: [],
+    isFirstGameFirstPlay: true,
+    requiredCard,
+  };
+}
+
+export function startLaterGame(
+  hands: readonly (readonly Card[])[],
+  previousFinishOrder: readonly number[],
+): GameState {
+  return {
+    seats: hands.length,
+    hands,
+    whoseTurn: laterGameLeader(previousFinishOrder),
+    table: null,
+    passed: [],
+    finished: [],
+    isFirstGameFirstPlay: false,
+    requiredCard: null,
+  };
+}
+
+export const isGameOver = (state: GameState): boolean => state.finished.length >= state.seats;
+
+/** Next seat counter-clockwise after `from` that satisfies `ok`, or undefined if none does. */
+function findSeat(from: number, seats: number, ok: (seat: number) => boolean): number | undefined {
+  let seat = from;
+  for (let i = 0; i < seats; i++) {
+    seat = nextSeat(seat, seats);
+    if (ok(seat)) return seat;
+  }
+  return undefined;
+}
+
+/** Decides whose turn it is next, ending the round if nobody else can respond to the table play. */
+function advance(state: GameState, from: number): GameState {
+  const { seats, table, finished, passed } = state;
+  const inRound = (seat: number) => !finished.includes(seat) && !passed.includes(seat);
+
+  if (table) {
+    const responder = findSeat(from, seats, (s) => inRound(s) && s !== table.seat);
+    if (responder !== undefined) return { ...state, whoseTurn: responder };
+  }
+  // Round over: the last player to play leads, or the next seat with cards if they finished.
+  const leader = table
+    ? finished.includes(table.seat)
+      ? findSeat(table.seat, seats, (s) => !finished.includes(s))
+      : table.seat
+    : from;
+  return { ...state, table: null, passed: [], whoseTurn: leader ?? from };
+}
+
+export function applyAction(state: GameState, action: Action): Result {
+  const { seat } = action;
+  if (state.passed.includes(seat)) return reject("PASSED_THIS_ROUND");
+  if (isGameOver(state) || seat !== state.whoseTurn || state.finished.includes(seat)) {
+    return reject("NOT_YOUR_TURN");
+  }
+
+  if (action.type === "pass") {
+    if (!state.table) return reject("CANNOT_PASS_WHEN_LEADING");
+    return { ok: true, state: advance({ ...state, passed: [...state.passed, seat] }, seat) };
+  }
+
+  const hand = state.hands[seat] ?? [];
+  const values = action.cards.map(cardValue);
+  const owned =
+    new Set(values).size === values.length &&
+    values.every((v) => hand.some((c) => cardValue(c) === v));
+  if (!owned) return reject("CARDS_NOT_IN_HAND");
+
+  const combo = classify(action.cards);
+  if (combo.type === "invalid") return reject("INVALID_COMBO");
+
+  const { requiredCard, table } = state;
+  if (requiredCard && !values.includes(cardValue(requiredCard))) {
+    return reject("MUST_INCLUDE_REQUIRED_CARD");
+  }
+  if (table && !beats(table.combo, combo)) return reject("DOES_NOT_BEAT");
+
+  const newHand = hand.filter((c) => !values.includes(cardValue(c)));
+  const hands = state.hands.map((h, i) => (i === seat ? newHand : h));
+  let finished = newHand.length === 0 ? [...state.finished, seat] : state.finished;
+  if (finished.length === state.seats - 1) {
+    const last = findSeat(seat, state.seats, (s) => !finished.includes(s));
+    if (last !== undefined) finished = [...finished, last];
+  }
+
+  const next: GameState = {
+    ...state,
+    hands,
+    finished,
+    table: { seat, cards: action.cards, combo },
+    isFirstGameFirstPlay: false,
+    requiredCard: null,
+  };
+  return { ok: true, state: isGameOver(next) ? next : advance(next, seat) };
+}
