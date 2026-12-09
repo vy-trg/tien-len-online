@@ -29,5 +29,6 @@ flowchart LR
 ## Rules (Southern Tiến Lên, default)
 See [docs/rules.md](docs/rules.md).
 
-## Card art
-English pattern deck by Dmitry Fomin, Wikimedia Commons, CC0 1.0.
+## Credits
+- Card faces: "English pattern" deck by Dmitry Fomin, Wikimedia Commons, CC0 1.0.
+- The patterned card back from "English_pattern_playing_cards_deck_PLUS.svg" (David Bellot, LGPL 2.1) is not used.
