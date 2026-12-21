@@ -15,12 +15,18 @@
     "format": "prettier --write .",
     "db:up": "docker compose up -d --wait",
     "migrate": "npm run migrate -w server",
-    "dev": "npm run dev -w server",
-    "smoke": "tsx scripts/smoke.ts"
+    "dev": "run-p dev:server dev:client",
+    "smoke": "tsx scripts/smoke.ts",
+    "dev:server": "npm run dev -w server",
+    "dev:client": "npm run dev -w client",
+    "build": "npm run build -w client",
+    "cards": "tsx scripts/fetch-cards.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "npm-run-all2": "^9.1.0",
     "prettier": "^3.10.2",
     "socket.io-client": "^4.8.4",
     "typescript": "^6.0.3",

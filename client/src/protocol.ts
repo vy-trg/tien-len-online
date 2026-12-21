@@ -1,0 +1,3 @@
+// Types shared with the server. Type-only imports, so no server code ends up in the bundle.
+export type { StateView, PlayerView } from "../../server/src/game/view";
+export type { ErrorCode } from "../../server/src/errors";
