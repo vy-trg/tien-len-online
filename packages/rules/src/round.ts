@@ -35,14 +35,16 @@ export type Action =
   | { readonly type: "play"; readonly seat: number; readonly cards: readonly Card[] }
   | { readonly type: "pass"; readonly seat: number };
 
-export type RejectReason =
-  | "NOT_YOUR_TURN"
-  | "INVALID_COMBO"
-  | "DOES_NOT_BEAT"
-  | "MUST_INCLUDE_REQUIRED_CARD"
-  | "PASSED_THIS_ROUND"
-  | "CARDS_NOT_IN_HAND"
-  | "CANNOT_PASS_WHEN_LEADING";
+export const REJECT_REASONS = [
+  "NOT_YOUR_TURN",
+  "INVALID_COMBO",
+  "DOES_NOT_BEAT",
+  "MUST_INCLUDE_REQUIRED_CARD",
+  "PASSED_THIS_ROUND",
+  "CARDS_NOT_IN_HAND",
+  "CANNOT_PASS_WHEN_LEADING",
+] as const;
+export type RejectReason = (typeof REJECT_REASONS)[number];
 
 export type Result = { ok: true; state: GameState } | { ok: false; reason: RejectReason };
 
