@@ -1,30 +1,26 @@
 import { cardValue, type Card } from "@tien-len/rules";
-import { useState, useSyncExternalStore, type CSSProperties } from "react";
-import { CardBack, HandCard, TableCard } from "../components/Cards";
-import { Badge, ErrorLine, LanguageToggle } from "../components/Common";
+import { useState, type CSSProperties } from "react";
+import { CardBack, TableCard } from "../components/Cards";
+import { Badge, ErrorLine } from "../components/Common";
+import { Hand } from "../components/Hand";
+import { useLeaveDialog } from "../components/Leave";
+import { TopBar } from "../components/TopBar";
+import { useWidth } from "../components/useWidth";
 import {
+  cardWidths,
   comboLabel,
-  describeSelection,
+  isLegalSelection,
   opponentsLeftToRight,
+  placeCards,
   playableValues,
   reconcileSelection,
+  selectionHint,
   sortHand,
-  splitRows,
   tableCombo,
 } from "../game/hand";
-import { cardLabel, type MessageKey } from "../i18n";
+import type { MessageKey } from "../i18n";
 import { useI18n } from "../i18nContext";
 import type { PlayerView, StateView } from "../protocol";
-
-const NARROW = "(max-width: 479px)";
-
-function subscribeNarrow(onChange: () => void) {
-  if (typeof matchMedia !== "function") return () => undefined;
-  const query = matchMedia(NARROW);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-}
-const isNarrow = () => typeof matchMedia === "function" && matchMedia(NARROW).matches;
 
 interface Props {
   view: StateView;
@@ -34,8 +30,8 @@ interface Props {
 }
 
 export function Table({ view, error, play, pass }: Props) {
-  const { t, lang } = useI18n();
-  const narrow = useSyncExternalStore(subscribeNarrow, isNarrow);
+  const { t } = useI18n();
+  const leaving = useLeaveDialog("playing");
   const [selected, setSelected] = useState<Set<number>>(new Set());
 
   const hand = sortHand(view.hand);
@@ -43,10 +39,9 @@ export function Table({ view, error, play, pass }: Props) {
   const playable = playableValues(view);
   const myTurn = view.whoseTurn === view.seat;
   const iPassed = view.passed.includes(view.seat);
+  const place = view.finishOrder.indexOf(view.seat) + 1;
   const table = tableCombo(view);
   const selectedCards = hand.filter((c) => chosen.has(cardValue(c)));
-  const summary = describeSelection(selectedCards, table);
-  const rows = splitRows(hand, narrow);
   const name = (seat: number) => view.players.find((p) => p.seat === seat)?.name ?? "";
 
   function toggle(card: Card) {
@@ -73,9 +68,7 @@ export function Table({ view, error, play, pass }: Props) {
 
   return (
     <main className="screen table-screen">
-      <div className="top-bar top-bar-end">
-        <LanguageToggle />
-      </div>
+      <TopBar onHome={leaving.open} />
       <ul className="opponents">
         {opponentsLeftToRight(view.players, view.seat).map((p) => (
           <Opponent key={p.seat} player={p} view={view} />
@@ -88,18 +81,12 @@ export function Table({ view, error, play, pass }: Props) {
         </p>
         {view.table ? (
           <>
-            <ul className="played">
-              {view.table.cards.map((c) => (
-                <li key={cardValue(c)}>
-                  <TableCard card={c} />
-                </li>
-              ))}
-            </ul>
+            <PlayedCards cards={view.table.cards} />
             <p className="played-by">
               {table &&
                 t("table.lastPlay", {
                   name: name(view.table.seat),
-                  combo: comboLabel(t, table, false),
+                  combo: comboLabel(t, table, view.table.chop),
                 })}
             </p>
           </>
@@ -113,54 +100,56 @@ export function Table({ view, error, play, pass }: Props) {
       </section>
 
       <section className="dock">
-        {view.requiredCard && (
-          <p className="required-hint">
-            {t("table.hintRequired", { card: cardLabel(lang, view.requiredCard) })}
-          </p>
-        )}
         <p className="selection" aria-live="polite">
-          {summary.kind === "none" && t("table.selectedNone")}
-          {summary.kind === "invalid" && t("table.selectedInvalid")}
-          {summary.kind === "valid" &&
-            t("table.selected", { combo: comboLabel(t, summary.combo, summary.chop) })}
-          {iPassed && ` · ${t("badge.passed")}`}
+          {place > 0 ? (
+            t("table.finished", { place: t(`results.place.${place}` as MessageKey) })
+          ) : (
+            <>
+              {selectionHint(t, view, selectedCards)}
+              {iPassed && ` · ${t("badge.passed")}`}
+            </>
+          )}
         </p>
 
-        <div className="hand" role="group" aria-label={t("table.yourHand")}>
-          {rows.map((row, i) => (
-            <div key={i} className="hand-row" style={{ "--k": row.length } as CSSProperties}>
-              {row.map((card) => (
-                <HandCard
-                  key={cardValue(card)}
-                  card={card}
-                  selected={chosen.has(cardValue(card))}
-                  dimmed={playable !== null && !playable.has(cardValue(card))}
-                  required={
-                    view.requiredCard !== null && cardValue(view.requiredCard) === cardValue(card)
-                  }
-                  onToggle={() => toggle(card)}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
+        <Hand
+          hand={hand}
+          selected={chosen}
+          playable={playable}
+          requiredCard={view.requiredCard}
+          onToggle={toggle}
+        />
 
-        <div className="buttons">
-          <button type="button" className="btn big" disabled={!myTurn || iPassed} onClick={pass}>
-            {t("action.pass")}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary big"
-            disabled={!myTurn || iPassed || selectedCards.length === 0}
-            onClick={submitPlay}
-          >
-            {t("action.play")}
-          </button>
-        </div>
+        {place === 0 && (
+          <div className="buttons">
+            <button type="button" className="btn big" disabled={!myTurn || iPassed} onClick={pass}>
+              {t("action.pass")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary big"
+              disabled={!isLegalSelection(view, selectedCards)}
+              onClick={submitPlay}
+            >
+              {t("action.play")}
+            </button>
+          </div>
+        )}
         <ErrorLine code={error} />
       </section>
+      {leaving.dialog}
     </main>
+  );
+}
+
+function PlayedCards({ cards }: { cards: readonly Card[] }) {
+  const [ref, width] = useWidth();
+  const cardWidth = cardWidths(width).table;
+  return (
+    <div ref={ref} className="played" style={{ "--card-w": `${cardWidth}px` } as CSSProperties}>
+      {placeCards(sortHand(cards), width, cardWidth).map(({ card, offset }) => (
+        <TableCard key={cardValue(card)} card={card} offset={offset} />
+      ))}
+    </div>
   );
 }
 
@@ -177,11 +166,18 @@ function Opponent({ player, view }: { player: PlayerView; view: StateView }) {
         {t(countKey, { count: player.cardCount })}
       </span>
       <span className="badges">
-        {turn && <Badge tone="accent">{t("badge.playing")}</Badge>}
         {player.bot && <Badge>{t("badge.bot")}</Badge>}
         {view.passed.includes(player.seat) && <Badge>{t("badge.passed")}</Badge>}
         {view.disconnected.includes(player.seat) && (
-          <Badge tone="warn">{t("badge.disconnected")}</Badge>
+          <span
+            className="badge badge-warn"
+            role="img"
+            aria-label={t("badge.disconnected")}
+            title={t("badge.disconnected")}
+          >
+            <span className="label-full">{t("badge.disconnected")}</span>
+            <span className="label-short">{t("badge.disconnectedShort")}</span>
+          </span>
         )}
         {out && <Badge>{t("badge.finished")}</Badge>}
       </span>

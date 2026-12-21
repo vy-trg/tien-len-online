@@ -34,7 +34,7 @@ export function Home({ create, join, error, notice, initialCode = "" }: Props) {
 
   return (
     <main className="screen home">
-      <div className="top-bar">
+      <div className="top-bar top-bar-end">
         <LanguageToggle />
       </div>
       <header className="home-head">

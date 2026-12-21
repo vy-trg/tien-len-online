@@ -21,12 +21,14 @@ const player = (seat: number, over: Partial<PlayerView> = {}): PlayerView => ({
   cardCount: 13,
   bot: false,
   left: false,
+  score: 0,
   ...over,
 });
 
 function view(over: Partial<StateView> = {}): StateView {
   return {
     phase: "playing",
+    gameId: "room:1",
     seat: 0,
     host: 0,
     players: [player(0), player(1), player(2)],
@@ -37,6 +39,7 @@ function view(over: Partial<StateView> = {}): StateView {
     disconnected: [],
     finishOrder: [],
     requiredCard: null,
+    myStats: { roundsWon: 0, chops: 0 },
     ...over,
   };
 }
@@ -118,7 +121,12 @@ describe("Home", () => {
 
   it("switches language, and remembers it", () => {
     show(<Home {...props()} />, "en");
-    fireEvent.click(screen.getByRole("button", { name: "Switch language" }));
+    const group = screen.getByRole("group", { name: "Language / Ngôn ngữ" });
+    const [en, viButton] = within(group).getAllByRole("button") as [HTMLElement, HTMLElement];
+    expect([en, viButton].map((b) => b.textContent)).toEqual(["EN", "VI"]);
+    expect([en, viButton].map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+    fireEvent.click(viButton);
+    expect([en, viButton].map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
     expect(screen.getByRole("button", { name: "Tạo phòng" })).toBeTruthy();
     expect(localStorage.getItem("tienlen.lang")).toBe("vi");
     expect(document.documentElement.lang).toBe("vi");
@@ -224,11 +232,26 @@ describe("Lobby", () => {
     expect((writeText.mock.calls[0] as unknown as [string])[0]).toContain("/?room=K7Q2M");
   });
 
-  it("leaves, and shows the reason when that fails", () => {
-    const p = { ...props(lobby()), error: "NOT_HOST" };
+  it.each(["Home", "Leave Room"])("%s asks first, then leaves", (name) => {
+    const p = props(lobby());
     show(<Lobby {...p} />);
-    fireEvent.click(screen.getByRole("button", { name: "Leave Room" }));
-    expect(p.leave).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name }));
+    const dialog = screen.getByRole("dialog", { name: "Leave this room?" });
+    expect(within(dialog).getByText("Your seat will be freed for someone else.")).toBeTruthy();
+    expect(p.leave).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Leave" }));
+    expect(p.leave).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says the room closes when no other human is in it", () => {
+    show(<Lobby {...props(lobby({ players: [player(0), player(1, { bot: true })] }))} />);
+    fireEvent.click(screen.getByRole("button", { name: "Home" }));
+    expect(screen.getByText("Nobody else is here, so the room will close.")).toBeTruthy();
+  });
+
+  it("shows the reason when an action fails", () => {
+    show(<Lobby {...props(lobby())} error="NOT_HOST" />);
     expect(screen.getByText("Only the host can do that.")).toBeTruthy();
   });
 });
@@ -287,19 +310,17 @@ describe("Table", () => {
     expect(b.getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("dims cards that cannot be part of a legal play, only on my turn", () => {
-    const onTable = view({ table: { seat: 1, cards: cards("10D") } });
+  it("marks cards that are part of a legal play, only on my turn", () => {
+    const onTable = view({ table: { seat: 1, cards: cards("10D"), chop: false } });
     const { unmount } = show(<Table {...props(onTable)} />);
-    const dimmed = handButtons().filter((b) => b.hasAttribute("data-dimmed"));
-    expect(dimmed.map((b) => b.getAttribute("aria-label"))).toEqual([
-      "3 of spades",
-      "3 of clubs",
-      "9 of hearts",
-    ]);
+    const marked = handButtons().filter((b) => b.getAttribute("aria-description") === "playable");
+    expect(marked.map((b) => b.getAttribute("aria-label"))).toEqual(["king of clubs"]);
+    expect(marked.every((b) => b.hasAttribute("data-playable"))).toBe(true);
+    expect(handButtons().filter((b) => b.hasAttribute("data-playable"))).toHaveLength(1);
     unmount();
 
     show(<Table {...props({ ...onTable, whoseTurn: 1 })} />);
-    expect(handButtons().some((b) => b.hasAttribute("data-dimmed"))).toBe(false);
+    expect(handButtons().some((b) => b.hasAttribute("data-playable"))).toBe(false);
   });
 
   it("sends the selected cards when Play is pressed, and clears the selection", async () => {
@@ -309,7 +330,7 @@ describe("Table", () => {
     expect(play.disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "3 of spades" }));
     fireEvent.click(screen.getByRole("button", { name: "3 of clubs" }));
-    expect(screen.getByText("Selected: Pair")).toBeTruthy();
+    expect(screen.getByText("Pair of 3s")).toBeTruthy();
     fireEvent.click(play);
     expect(p.play).toHaveBeenCalledWith(cards("3S", "3C"));
     await waitFor(() =>
@@ -332,14 +353,14 @@ describe("Table", () => {
 
   it("names a chop", () => {
     const four = cards("5S", "5C", "5D", "5H");
-    const v = view({ hand: four, table: { seat: 1, cards: cards("2D") } });
+    const v = view({ hand: four, table: { seat: 1, cards: cards("2D"), chop: false } });
     show(<Table {...props(v)} />);
     for (const b of handButtons()) fireEvent.click(b);
-    expect(screen.getByText("Selected: Four of a kind · Chop")).toBeTruthy();
+    expect(screen.getByText("Four 5s · Chop")).toBeTruthy();
   });
 
   it("passes with the Pass button", () => {
-    const p = props(view({ table: { seat: 1, cards: cards("10D") } }));
+    const p = props(view({ table: { seat: 1, cards: cards("10D"), chop: false } }));
     show(<Table {...p} />);
     fireEvent.click(screen.getByRole("button", { name: "Pass" }));
     expect(p.pass).toHaveBeenCalled();
@@ -349,7 +370,11 @@ describe("Table", () => {
     const { unmount } = show(<Table {...props(view({ whoseTurn: 1 }))} />);
     expect((screen.getByRole("button", { name: "Pass" }) as HTMLButtonElement).disabled).toBe(true);
     unmount();
-    show(<Table {...props(view({ passed: [0], table: { seat: 1, cards: cards("10D") } }))} />);
+    show(
+      <Table
+        {...props(view({ passed: [0], table: { seat: 1, cards: cards("10D"), chop: false } }))}
+      />,
+    );
     expect((screen.getByRole("button", { name: "Pass" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/Passed/)).toBeTruthy();
   });
@@ -367,7 +392,7 @@ describe("Table", () => {
   it("highlights the required first card and says why", () => {
     const v = view({ requiredCard: card("3S") });
     show(<Table {...props(v)} />);
-    expect(screen.getByText("First play must include 3 of spades")).toBeTruthy();
+    expect(screen.getByText(/^First play must include 3♠/)).toBeTruthy();
     const required = handButtons().filter((b) => b.hasAttribute("data-required"));
     expect(required.map((b) => b.getAttribute("aria-label"))).toEqual(["3 of spades"]);
   });
@@ -395,13 +420,12 @@ describe("Table", () => {
     expect(within(byName("P1")).getByText("Passed")).toBeTruthy();
     expect(within(byName("P1")).getByText("Disconnected")).toBeTruthy();
     expect(within(byName("P2")).getByText("Bot")).toBeTruthy();
-    expect(within(byName("P2")).getByText("Playing now")).toBeTruthy();
     expect(byName("P2").getAttribute("aria-current")).toBe("true");
   });
 
   it("shows the play on the table and who made it", () => {
-    show(<Table {...props(view({ table: { seat: 1, cards: cards("QD", "QH") } }))} />);
-    expect(screen.getByText("P1 played Pair")).toBeTruthy();
+    show(<Table {...props(view({ table: { seat: 1, cards: cards("QD", "QH"), chop: false } }))} />);
+    expect(screen.getByText("P1 played Pair of Qs")).toBeTruthy();
     expect(screen.getByRole("img", { name: "queen of diamonds" })).toBeTruthy();
   });
 
@@ -421,38 +445,180 @@ describe("Table", () => {
       "KS",
       "AS",
     );
-    const narrow = (matches: boolean) =>
-      vi.stubGlobal("matchMedia", () => ({
-        matches,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-      }));
+    const handWidth = (px: number) =>
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(px);
+    afterEach(() => vi.restoreAllMocks());
 
-    it("uses two rows for 10+ cards on a narrow screen, and lifted cards stay lifted", () => {
-      narrow(true);
+    it.each([296, 336, 366, 1076])("keeps 13 cards in one row at %s px", (width) => {
+      handWidth(width);
       show(<Table {...props(view({ hand: thirteen }))} />);
-      const rows = document.querySelectorAll(".hand-row");
-      expect(rows).toHaveLength(2);
-      expect(rows[0]?.children).toHaveLength(7);
-      expect(rows[1]?.children).toHaveLength(6);
+      const buttons = handButtons();
+      expect(buttons).toHaveLength(13);
+      expect(new Set(buttons.map((b) => b.parentElement)).size).toBe(1);
       const last = screen.getByRole("button", { name: "ace of spades" });
       fireEvent.click(last);
       expect(last.getAttribute("aria-pressed")).toBe("true");
     });
 
-    it.each([
-      { cards: 7, isNarrow: true, rows: 1 },
-      { cards: 8, isNarrow: true, rows: 2 },
-      { cards: 13, isNarrow: true, rows: 2 },
-      { cards: 13, isNarrow: false, rows: 1 },
-    ])(
-      "shows $cards cards in $rows row(s) when narrow is $isNarrow",
-      ({ cards, isNarrow, rows }) => {
-        narrow(isNarrow);
-        show(<Table {...props(view({ hand: thirteen.slice(0, cards) }))} />);
-        expect(document.querySelectorAll(".hand-row")).toHaveLength(rows);
-      },
-    );
+    it("overlaps a long play on the table, lowest card first", () => {
+      handWidth(300);
+      const straight = cards("5D", "3S", "4S", "6S", "7S", "8S", "9S", "10S", "JS", "QS");
+      show(<Table {...props(view({ table: { seat: 1, cards: straight, chop: false } }))} />);
+      const placed = screen.getAllByRole("img");
+      expect(placed[0]?.getAttribute("alt")).toBe("3 of spades");
+      expect(placed.slice(1).every((c) => parseFloat(c.style.marginLeft) < 0)).toBe(true);
+    });
+  });
+
+  describe("swipe to select", () => {
+    // Cards 24px apart, as on a phone.
+    const middle = (index: number) => ({ clientX: index * 24 + 12, clientY: 50, isPrimary: true });
+    const hand = cards("3S", "4S", "5S", "6S", "9H");
+    const setup = () => {
+      const v = view({ hand });
+      show(<Table {...props(v)} />);
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        const index = handButtons().indexOf(this as HTMLButtonElement);
+        return index < 0 ? new DOMRect(0, 0, 400, 100) : new DOMRect(index * 24, 0, 72, 100);
+      });
+      return handButtons();
+    };
+    const pressed = () => handButtons().map((b) => b.getAttribute("aria-pressed") === "true");
+    afterEach(() => vi.restoreAllMocks());
+
+    it("selects a straight, each card once even when the finger goes back", () => {
+      const [first] = setup() as [HTMLButtonElement];
+      fireEvent.pointerDown(first, middle(0));
+      for (const i of [1, 2, 1, 2]) fireEvent.pointerMove(first, { ...middle(i), buttons: 1 });
+      fireEvent.pointerUp(first, middle(2));
+      fireEvent.click(first, { detail: 1 });
+      expect(pressed()).toEqual([true, true, true, false, false]);
+      expect(screen.getByText("Straight 3–5")).toBeTruthy();
+    });
+
+    it("does not skip cards when the finger moves fast", () => {
+      const [first] = setup() as [HTMLButtonElement];
+      fireEvent.pointerDown(first, middle(0));
+      fireEvent.pointerMove(first, { ...middle(3), buttons: 1 });
+      expect(pressed()).toEqual([true, true, true, true, false]);
+    });
+
+    it("toggles one card on a tap, and again on the next tap", () => {
+      const third = setup()[2] as HTMLButtonElement;
+      const tap = () => {
+        fireEvent.pointerDown(third, middle(2));
+        fireEvent.pointerUp(third, middle(2));
+        fireEvent.click(third, { detail: 1 });
+      };
+      tap();
+      expect(pressed()).toEqual([false, false, true, false, false]);
+      tap();
+      expect(pressed()).toEqual([false, false, false, false, false]);
+      // The keyboard sends a click with no pointer events before it.
+      fireEvent.click(third, { detail: 0 });
+      expect(pressed()[2]).toBe(true);
+    });
+
+    it("previews only the card under the finger, until it is lifted", () => {
+      const [first] = setup() as [HTMLButtonElement];
+      const preview = () => handButtons().findIndex((b) => b.hasAttribute("data-touched"));
+      fireEvent.pointerDown(first, middle(0));
+      expect(preview()).toBe(0);
+      fireEvent.pointerMove(first, { ...middle(1), buttons: 1 });
+      expect(preview()).toBe(1);
+      fireEvent.pointerUp(first, middle(1));
+      expect(preview()).toBe(-1);
+    });
+  });
+
+  it("has a short Disconnected label for narrow screens, with the full text for everyone", () => {
+    show(<Table {...props(view({ disconnected: [1] }))} />, "vi");
+    const badge = screen.getByRole("img", { name: "Mất kết nối" });
+    expect(badge.title).toBe("Mất kết nối");
+    expect(badge.querySelector(".label-short")?.textContent).toBe("Mất mạng");
+    expect(badge.querySelector(".label-full")?.textContent).toBe("Mất kết nối");
+  });
+
+  it("shows only the original card art, with nothing drawn over it", () => {
+    show(<Table {...props(view({ hand: cards("10H") }))} />);
+    const [button] = handButtons();
+    expect([...(button?.children ?? [])].map((c) => c.tagName)).toEqual(["IMG"]);
+    expect(button?.textContent).toBe("");
+    expect(button?.querySelector("img")?.getAttribute("src")).toBe("/cards/10H.svg");
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+  });
+
+  describe("Play button", () => {
+    const playButton = () => screen.getByRole("button", { name: "Play" }) as HTMLButtonElement;
+    const pairOfEights = { seat: 1, cards: cards("8S", "8D"), chop: false };
+
+    it("is enabled only while the selection is a legal play, and says why not", () => {
+      show(<Table {...props(view({ hand: cards("9S", "9C", "KC"), table: pairOfEights }))} />);
+      expect(playButton().disabled).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "9 of spades" }));
+      expect(playButton().disabled).toBe(true);
+      expect(screen.getByText(/Needs a pair higher than the pair of 8s/)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "9 of clubs" }));
+      expect(playButton().disabled).toBe(false);
+      expect(screen.getByText("Pair of 9s")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "king of clubs" }));
+      expect(playButton().disabled).toBe(true);
+      expect(screen.getByText("Not a valid combination")).toBeTruthy();
+    });
+
+    it("stays disabled without the required card and when it is not my turn", () => {
+      const first = show(<Table {...props(view({ requiredCard: card("3C") }))} />);
+      fireEvent.click(screen.getByRole("button", { name: "9 of hearts" }));
+      expect(playButton().disabled).toBe(true);
+      expect(screen.getByText(/First play must include 3♣/)).toBeTruthy();
+      first.unmount();
+      show(<Table {...props(view({ whoseTurn: 1 }))} />);
+      fireEvent.click(screen.getByRole("button", { name: "9 of hearts" }));
+      expect(playButton().disabled).toBe(true);
+    });
+  });
+
+  it.each([
+    { lang: "en" as const, text: "You finished 1st · Waiting for the others", order: [0] },
+    { lang: "vi" as const, text: "Bạn đã về Nhất · Đang chờ những người khác", order: [0] },
+    { lang: "en" as const, text: "You finished 2nd · Waiting for the others", order: [2, 0] },
+    { lang: "vi" as const, text: "Bạn đã về Nhì · Đang chờ những người khác", order: [2, 0] },
+  ])(
+    "tells a finished player their place in $lang and hides Pass and Play",
+    ({ lang, text, order }) => {
+      const v = view({
+        hand: [],
+        finishOrder: order,
+        whoseTurn: 1,
+        table: { seat: 1, cards: cards("9D"), chop: false },
+      });
+      show(<Table {...props(v)} />, lang);
+      expect(screen.getByText(text)).toBeTruthy();
+      expect(
+        screen.queryByText(lang === "en" ? "Tap cards to select them" : "Chạm vào bài để chọn"),
+      ).toBeNull();
+      expect(screen.queryByRole("button", { name: lang === "en" ? "Play" : "Đánh" })).toBeNull();
+      expect(screen.queryByRole("button", { name: lang === "en" ? "Pass" : "Bỏ lượt" })).toBeNull();
+      expect(screen.getByText(lang === "en" ? "P1's turn" : "Lượt của P1")).toBeTruthy();
+      expect(
+        screen.getByRole("img", { name: lang === "en" ? "9 of diamonds" : "9 rô" }),
+      ).toBeTruthy();
+    },
+  );
+
+  it("does not let the player leave during a game", () => {
+    show(<Table {...props(view())} />);
+    const home = screen.getByRole("button", { name: "Home" });
+    fireEvent.click(home);
+    const dialog = screen.getByRole("dialog", { name: "Leave this room?" });
+    expect(within(dialog).getByText("You can leave after this game.")).toBeTruthy();
+    const buttons = within(dialog).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(["OK"]);
+    fireEvent.click(buttons[0] as HTMLElement);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(home);
   });
 });
 
@@ -470,7 +636,7 @@ describe("Results", () => {
 
   it("lists the finish order 1st to 4th", () => {
     show(<Results {...props(done())} />);
-    const rows = screen.getAllByRole("listitem");
+    const rows = [...document.querySelectorAll(".podium-row")];
     expect(rows.map((r) => r.textContent)).toEqual([
       expect.stringContaining("1stP2"),
       expect.stringContaining("2ndP0"),
@@ -504,6 +670,123 @@ describe("Results", () => {
     show(<Results {...p} />);
     expect(screen.getByText("Left")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Leave" }));
-    expect(p.leave).toHaveBeenCalled();
+    expect(p.leave).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("A bot will take your seat in the next game.")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Leave" }));
+    expect(p.leave).toHaveBeenCalledOnce();
+  });
+
+  it("opens the same dialog from Home, and says the room closes for the last human", () => {
+    const players = [0, 1, 2, 3].map((s) => player(s, { bot: s === 1 || s === 2, left: s === 3 }));
+    show(<Results {...props(done({ players }))} />);
+    fireEvent.click(screen.getByRole("button", { name: "Home" }));
+    expect(screen.getByText("Nobody else is here, so the room will close.")).toBeTruthy();
+  });
+
+  it.each([
+    { order: [0, 1, 2, 3], en: "Congratulations, you won!", vi: "Chúc mừng, bạn về nhất!" },
+    { order: [1, 0, 2, 3], en: "So close to first!", vi: "Suýt nữa là về nhất!" },
+    {
+      order: [1, 2, 0, 3],
+      en: "Good fight. Keep climbing!",
+      vi: "Đánh tốt lắm, cố thêm chút nữa!",
+    },
+    { order: [1, 2, 3, 0], en: "The next game is yours!", vi: "Ván sau là của bạn!" },
+    { order: [1, 2, 0], en: "The next game is yours!", vi: "Ván sau là của bạn!" },
+    { order: [1, 0], en: "The next game is yours!", vi: "Ván sau là của bạn!" },
+  ])("has a message for finishing in $order", ({ order, en, vi: vietnamese }) => {
+    const v = done({ finishOrder: order, players: [...order].sort().map((s) => player(s)) });
+    show(<Results {...props(v)} />);
+    expect(screen.getByText(en)).toBeTruthy();
+    show(<Results {...props(v)} />, "vi");
+    expect(screen.getByText(vietnamese)).toBeTruthy();
+  });
+
+  describe("confetti", () => {
+    const confetti = () => document.querySelector(".confetti");
+    const won = done({ finishOrder: [0, 1, 2, 3] });
+
+    it("shows for the winner, once per game", () => {
+      const first = show(<Results {...props(won)} />);
+      expect(confetti()).toBeTruthy();
+      first.unmount();
+      const reload = show(<Results {...props(won)} />);
+      expect(confetti()).toBeNull();
+      reload.unmount();
+      show(<Results {...props({ ...won, gameId: "room:2" })} />);
+      expect(confetti()).toBeTruthy();
+    });
+
+    it("lasts 6 seconds, fading out in the last one, and lets clicks through", () => {
+      vi.useFakeTimers();
+      try {
+        const p = props(won);
+        show(<Results {...p} />);
+        expect(confetti()?.classList.contains("confetti")).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Play Again" }));
+        expect(p.again).toHaveBeenCalled();
+        act(() => vi.advanceTimersByTime(5900));
+        expect(confetti()).toBeTruthy();
+        act(() => vi.advanceTimersByTime(100));
+        expect(confetti()).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("never shows for the other places", () => {
+      show(<Results {...props({ ...won, seat: 1 })} />);
+      expect(confetti()).toBeNull();
+    });
+
+    it("scales the headline in for 1st place only", () => {
+      const headline = () => document.querySelector(".result-message") as HTMLElement;
+      const first = show(<Results {...props(won)} />);
+      expect(headline().hasAttribute("data-celebrate")).toBe(true);
+      first.unmount();
+      show(<Results {...props({ ...won, seat: 1 })} />);
+      expect(headline().hasAttribute("data-celebrate")).toBe(false);
+    });
+
+    it("has no confetti and no headline animation with prefers-reduced-motion", () => {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query.includes("prefers-reduced-motion"),
+      }));
+      show(<Results {...props(won)} />);
+      expect(confetti()).toBeNull();
+      expect(document.querySelector(".result-message")?.hasAttribute("data-celebrate")).toBe(false);
+    });
+
+    it("still shows when sessionStorage throws", () => {
+      const blocked = () => {
+        throw new Error("blocked");
+      };
+      vi.stubGlobal("sessionStorage", { getItem: blocked, setItem: blocked, clear: () => {} });
+      show(<Results {...props(won)} />);
+      expect(confetti()).toBeTruthy();
+    });
+  });
+
+  it("shows my stats, cards left and the room scoreboard, best first", () => {
+    const players = [
+      player(0, { cardCount: 0, score: 1 }),
+      player(1, { cardCount: 5, score: -3 }),
+      player(2, { cardCount: 0, score: 3 }),
+      player(3, { cardCount: 0, score: -1 }),
+    ];
+    show(<Results {...props(done({ players, myStats: { roundsWon: 4, chops: 1 } }))} />);
+    expect(screen.getByText("Rounds won").parentElement?.textContent).toBe("Rounds won4");
+    expect(screen.getByText("Chops made").parentElement?.textContent).toBe("Chops made1");
+    const rows = [...document.querySelectorAll(".podium-row")].map((r) => r.textContent);
+    expect(rows[3]).toContain("5 cards left");
+    expect(rows[0]).toContain("0 cards left");
+    const board = screen.getByRole("list", { name: "Room scoreboard" });
+    expect(
+      within(board)
+        .getAllByRole("listitem")
+        .map((r) => r.textContent),
+    ).toEqual(["P2+3", "P0+1", "P3−1", "P1−3"]);
+    expect(screen.getByText("Just for fun — no prizes")).toBeTruthy();
   });
 });

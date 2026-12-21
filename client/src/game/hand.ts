@@ -1,7 +1,8 @@
 import {
-  beats,
   cardValue,
   classify,
+  isChop,
+  legalPlays,
   nextSeat,
   playableCards,
   type Card,
@@ -10,27 +11,68 @@ import {
 import type { MessageKey, Params } from "../i18n";
 import type { PlayerView, StateView } from "../protocol";
 
-/** From this many cards on, a narrow screen shows the hand in two rows so cards stay tappable. */
-export const TWO_ROW_MIN_CARDS = 8;
-
 export const sortHand = (hand: readonly Card[]): Card[] =>
   [...hand].sort((a, b) => cardValue(a) - cardValue(b));
 
-const RANK_FILE: Record<number, string> = { 11: "J", 12: "Q", 13: "K", 14: "A", 15: "2" };
+const RANK_LETTER: Record<number, string> = { 11: "J", 12: "Q", 13: "K", 14: "A", 15: "2" };
 const SUIT_FILE = ["S", "C", "D", "H"];
+
+export const rankText = (rank: number): string => RANK_LETTER[rank] ?? String(rank);
+
+/** U+FE0E asks for the plain glyph; without it iOS draws hearts and the others as emoji. */
+export const suitSymbol = (suit: number): string => `${"♠♣♦♥"[suit]}\uFE0E`;
+
+const shortCard = (card: Card): string => rankText(card.rank) + suitSymbol(card.suit);
 
 /** Where the card art lives, e.g. /cards/10H.svg (see scripts/fetch-cards.ts). */
 export const cardFile = (card: Card): string =>
-  `/cards/${RANK_FILE[card.rank] ?? card.rank}${SUIT_FILE[card.suit]}.svg`;
+  `/cards/${rankText(card.rank)}${SUIT_FILE[card.suit]}.svg`;
 
-export const twoRowsNeeded = (count: number, narrow: boolean): boolean =>
-  narrow && count >= TWO_ROW_MIN_CARDS;
+const RANK_GAP = 8;
+/** When cards overlap, equal ranks sit this much closer together than different ranks. */
+const SAME_RANK = 0.75;
+/** Overlapping cards show at least this much (WCAG 2.2 target size) if the width allows it. */
+const MIN_TARGET = 24;
 
-/** One row, or two: the lower half first, the first row taking the extra card. */
-export function splitRows(sorted: readonly Card[], narrow: boolean): Card[][] {
-  if (!twoRowsNeeded(sorted.length, narrow)) return [[...sorted]];
-  const firstRow = Math.ceil(sorted.length / 2);
-  return [sorted.slice(0, firstRow), sorted.slice(firstRow)];
+/** Card sizes for a container of this width. Phone: 13 cards each show MIN_TARGET. Wide: the largest that shows 13 cards side by side. */
+export function cardWidths(width: number): { hand: number; table: number } {
+  if (width < 676) {
+    return { hand: Math.min(72, Math.max(56, width - 12 * MIN_TARGET)), table: 84 };
+  }
+  const thirteenFit = Math.floor((width - 12 * RANK_GAP) / 13);
+  return { hand: Math.min(100, Math.max(76, thirteenFit)), table: 110 };
+}
+
+export interface PlacedCard {
+  card: Card;
+  /** Distance to the previous card in px; negative when they overlap. */
+  offset: number;
+}
+
+/**
+ * Puts sorted cards in one row that never exceeds `width`: side by side with a gap between ranks
+ * if they fit, overlapping otherwise.
+ */
+export function placeCards(
+  sorted: readonly Card[],
+  width: number,
+  cardWidth: number,
+): PlacedCard[] {
+  const isNewRank = (i: number) => sorted[i]?.rank !== sorted[i - 1]?.rank;
+  const ranks = sorted.filter((_, i) => i > 0 && isNewRank(i)).length;
+  const same = Math.max(0, sorted.length - 1 - ranks);
+  const room = width - cardWidth;
+  const minStep = Math.min(MIN_TARGET, room / (sorted.length - 1));
+  const closeStep = Math.max(minStep, (SAME_RANK * room) / (ranks + same * SAME_RANK));
+  const rankStep = Math.min(cardWidth + RANK_GAP, (room - same * closeStep) / ranks);
+  const sameStep = Math.min(
+    cardWidth,
+    same ? (room - (ranks && ranks * rankStep)) / same : cardWidth,
+  );
+  return sorted.map((card, i) => ({
+    card,
+    offset: i === 0 ? 0 : (isNewRank(i) ? rankStep : sameStep) - cardWidth,
+  }));
 }
 
 export const tableCombo = (view: StateView): ValidCombo | null => {
@@ -39,29 +81,24 @@ export const tableCombo = (view: StateView): ValidCombo | null => {
   return combo.type === "invalid" ? null : combo;
 };
 
+const canAct = (view: StateView): boolean =>
+  view.phase === "playing" && view.whoseTurn === view.seat && !view.passed.includes(view.seat);
+
 /**
- * Values (cardValue) of the cards that can be part of a legal play right now. Null means "do not
- * dim anything": it is not my turn, or I passed and must wait for the next round.
+ * Values (cardValue) of the cards that can be part of a legal play right now. Null when it is not
+ * my turn, or I passed and must wait for the next round.
  */
 export function playableValues(view: StateView): Set<number> | null {
-  const myTurn =
-    view.phase === "playing" && view.whoseTurn === view.seat && !view.passed.includes(view.seat);
-  if (!myTurn) return null;
+  if (!canAct(view)) return null;
   return playableCards(view.hand, tableCombo(view), view.requiredCard);
 }
 
-export type Selection =
-  { kind: "none" } | { kind: "invalid" } | { kind: "valid"; combo: ValidCombo; chop: boolean };
+const sameCards = (a: readonly Card[], b: readonly Card[]) =>
+  a.length === b.length && a.every((c) => b.some((d) => cardValue(c) === cardValue(d)));
 
-/** What the selected cards are. A chop is a combo that beats the table with a different shape. */
-export function describeSelection(selected: readonly Card[], table: ValidCombo | null): Selection {
-  if (selected.length === 0) return { kind: "none" };
-  const combo = classify(selected);
-  if (combo.type === "invalid") return { kind: "invalid" };
-  const differentShape =
-    table !== null && (combo.type !== table.type || combo.length !== table.length);
-  return { kind: "valid", combo, chop: differentShape && beats(table, combo) };
-}
+export const isLegalSelection = (view: StateView, selected: readonly Card[]): boolean =>
+  canAct(view) &&
+  legalPlays(view.hand, tableCombo(view), view.requiredCard).some((p) => sameCards(p, selected));
 
 export function reconcileSelection(
   selected: ReadonlySet<number>,
@@ -73,12 +110,47 @@ export function reconcileSelection(
 
 type Translate = (key: MessageKey, params?: Params) => string;
 
+/** Straights and double straights are named by their lowest and highest rank. */
+function comboParams(combo: ValidCombo): Params {
+  const ranks = combo.type === "doubleStraight" ? combo.length / 2 : combo.length;
+  return {
+    card: shortCard(combo.high),
+    rank: rankText(combo.high.rank),
+    low: rankText(combo.high.rank - ranks + 1),
+    count: ranks,
+  };
+}
+
+/** "Pair of 9s", "Straight 3–6", with "· Chop" when it is one. */
 export function comboLabel(t: Translate, combo: ValidCombo, chop: boolean): string {
-  let label = t(`combo.${combo.type}` as MessageKey);
-  if (combo.type === "straight") label += ` (${t("table.cardsMany", { count: combo.length })})`;
-  if (combo.type === "doubleStraight")
-    label += ` (${t("combo.pairs", { count: combo.length / 2 })})`;
+  const label = t(`combo.${combo.type}` as MessageKey, comboParams(combo));
   return chop ? `${label} · ${t("combo.chop")}` : label;
+}
+
+/** What the selected cards are and, on my turn, why they cannot be played. */
+export function selectionHint(t: Translate, view: StateView, selected: readonly Card[]): string {
+  const { requiredCard } = view;
+  const needsRequired = requiredCard && t("table.hintRequired", { card: shortCard(requiredCard) });
+  if (selected.length === 0) return needsRequired ?? t("table.selectedNone");
+
+  const combo = classify(selected);
+  if (combo.type === "invalid") return t("table.selectedInvalid");
+  const table = tableCombo(view);
+  const label = comboLabel(t, combo, isChop(table, view.table?.chop ?? false, combo));
+  if (!canAct(view) || isLegalSelection(view, selected)) return label;
+  if (needsRequired && !selected.some((c) => cardValue(c) === cardValue(requiredCard as Card))) {
+    return `${label} · ${needsRequired}`;
+  }
+  if (!table) return label;
+  const needed = t(`need.${table.type}` as MessageKey, comboParams(table));
+  // "Higher than the pair of 8s" would be confusing for another pair of 8s: the suit decides.
+  const suitDecides =
+    table.type !== "single" &&
+    combo.type === table.type &&
+    combo.length === table.length &&
+    combo.high.rank === table.high.rank;
+  const high = suitDecides ? ` ${t("need.high", { card: shortCard(table.high) })}` : "";
+  return `${label} · ${needed}${high}`;
 }
 
 /**

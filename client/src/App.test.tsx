@@ -7,9 +7,10 @@ import { FakeSocket } from "./testing/fakeSocket";
 
 const lobbyView: StateView = {
   phase: "lobby",
+  gameId: "room:0",
   seat: 0,
   host: 0,
-  players: [{ seat: 0, name: "An", cardCount: 0, bot: false, left: false }],
+  players: [{ seat: 0, name: "An", cardCount: 0, bot: false, left: false, score: 0 }],
   hand: [],
   table: null,
   whoseTurn: null,
@@ -17,6 +18,7 @@ const lobbyView: StateView = {
   disconnected: [],
   finishOrder: [],
   requiredCard: null,
+  myStats: null,
 };
 
 function setup() {
@@ -38,6 +40,7 @@ describe("App", () => {
     expect(screen.getByTestId("room-code").textContent).toBe("ABCDE");
 
     fireEvent.click(screen.getByRole("button", { name: "Leave Room" }));
+    fireEvent.click(screen.getByRole("button", { name: "Leave" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Create Room" })).toBeTruthy());
     expect(localStorage.getItem("tienlen.session")).toBeNull();
   });

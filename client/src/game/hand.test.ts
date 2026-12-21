@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { card, cardValue, classify, type Card, type ValidCombo } from "@tien-len/rules";
+import { card, cardValue, type Card } from "@tien-len/rules";
 import type { PlayerView, StateView } from "../protocol";
 import { translate, type MessageKey, type Params } from "../i18n";
 import {
   cardFile,
-  comboLabel,
-  describeSelection,
+  cardWidths,
+  isLegalSelection,
   opponentsLeftToRight,
+  placeCards,
   playableValues,
   reconcileSelection,
+  selectionHint,
   sortHand,
-  splitRows,
-  twoRowsNeeded,
 } from "./hand";
 
 const cards = (...texts: string[]): Card[] => texts.map(card);
@@ -22,12 +22,14 @@ const player = (seat: number, over: Partial<PlayerView> = {}): PlayerView => ({
   cardCount: 13,
   bot: false,
   left: false,
+  score: 0,
   ...over,
 });
 
 function view(over: Partial<StateView> = {}): StateView {
   return {
     phase: "playing",
+    gameId: "room:1",
     seat: 0,
     host: 0,
     players: [player(0), player(1), player(2)],
@@ -38,6 +40,7 @@ function view(over: Partial<StateView> = {}): StateView {
     disconnected: [],
     finishOrder: [],
     requiredCard: null,
+    myStats: { roundsWon: 0, chops: 0 },
     ...over,
   };
 }
@@ -68,32 +71,71 @@ describe("cardFile", () => {
   });
 });
 
-describe("rows", () => {
+describe("cardWidths", () => {
+  // The container is the screen minus the 24px page padding.
+  it.each([
+    { screen: 320, hand: 56 },
+    { screen: 360, hand: 56 },
+    { screen: 390, hand: 72 },
+    { screen: 430, hand: 72 },
+  ])("gives $hand px hand cards on a $screen px phone", ({ screen, hand }) => {
+    expect(cardWidths(screen - 24)).toEqual({ hand, table: 84 });
+  });
+
+  it("is larger on wide screens, where 13 cards of 13 ranks still fit side by side", () => {
+    const { hand } = cardWidths(1320);
+    expect(13 * hand + 12 * 8).toBeLessThanOrEqual(1320);
+    expect(hand).toBeGreaterThan(90);
+  });
+});
+
+describe("placeCards (always one row)", () => {
   const thirteen = sortHand(
     cards("3S", "3C", "4S", "5S", "6S", "7S", "8S", "9S", "10S", "JS", "QS", "KS", "AS"),
   );
 
-  it("uses two rows only for 8+ cards on a narrow screen", () => {
-    expect(twoRowsNeeded(13, true)).toBe(true);
-    expect(twoRowsNeeded(8, true)).toBe(true);
-    expect(twoRowsNeeded(7, true)).toBe(false);
-    expect(twoRowsNeeded(13, false)).toBe(false);
+  it("fits any number of cards in the width and always shows the printed corner index", () => {
+    const hands = [
+      thirteen,
+      sortHand(cards("3S", "3C", "3D", "3H", "4S", "4C", "4D", "4H", "5S", "5C", "5D", "5H", "6S")),
+      sortHand(cards("3S", "3C", "5S", "5C", "7S", "7C", "9S", "9C", "JS", "JC", "KS", "KC", "2H")),
+    ];
+    for (const hand of hands) {
+      for (let count = 1; count <= 13; count++) {
+        for (let width = 296; width <= 1400; width += 4) {
+          const cardWidth = cardWidths(width).hand;
+          const placed = placeCards(hand.slice(0, count), width, cardWidth);
+          expect(placed.map((c) => c.card)).toEqual(hand.slice(0, count));
+          const steps = placed.slice(1).map((c) => cardWidth + c.offset);
+          // The index in the SVGs ends 45/360 from the left edge.
+          for (const step of steps) expect(step).toBeGreaterThan(cardWidth * 0.125);
+          // Touch targets: 24px from a 390px phone up, never below 18px.
+          const target = width >= 390 - 24 ? 24 : 18;
+          for (const step of steps) expect(step).toBeGreaterThanOrEqual(target - 0.001);
+          expect(cardWidth + steps.reduce((a, s) => a + s, 0)).toBeLessThanOrEqual(width + 0.001);
+        }
+      }
+    }
   });
 
-  it("splits into a lower and a higher row, the first one taking the extra card", () => {
-    const rows = splitRows(thirteen, true);
-    expect(rows.map((r) => r.length)).toEqual([7, 6]);
-    expect(rows.flat()).toEqual(thirteen);
+  it("does not overlap when the cards fit, with a gap between ranks only", () => {
+    const placed = placeCards(thirteen, 1320, cardWidths(1320).hand);
+    expect(placed[1]?.offset).toBe(0); // 3S 3C
+    expect(placed.slice(2).every((c) => c.offset > 0)).toBe(true);
   });
 
-  it("keeps one row otherwise", () => {
-    expect(splitRows(thirteen, false)).toEqual([thirteen]);
-    expect(splitRows([], true)).toEqual([[]]);
+  it("keeps equal ranks closer together than different ranks when cards overlap", () => {
+    const offsets = placeCards(thirteen, 366, 72).map((c) => c.offset);
+    expect(offsets[1]).toBeLessThan(offsets[2] as number);
+  });
+
+  it("handles an empty hand", () => {
+    expect(placeCards([], 366, 100)).toEqual([]);
   });
 });
 
-describe("playableValues (what is dimmed)", () => {
-  it("is null when it is not my turn, so nothing is dimmed", () => {
+describe("playableValues (what gets the playable marker)", () => {
+  it("is null when it is not my turn, so nothing is marked", () => {
     expect(playableValues(view({ whoseTurn: 1 }))).toBeNull();
     expect(playableValues(view({ phase: "finished", whoseTurn: null }))).toBeNull();
   });
@@ -106,9 +148,9 @@ describe("playableValues (what is dimmed)", () => {
     expect(playableValues(view())?.size).toBe(4);
   });
 
-  it("on a single, only higher cards stay normal", () => {
+  it("on a single, only higher cards count", () => {
     const v = view({
-      table: { seat: 1, cards: cards("10D") },
+      table: { seat: 1, cards: cards("10D"), chop: false },
       hand: cards("9H", "3S", "KC", "3C", "2S"),
     });
     expect([...(playableValues(v) as Set<number>)].sort()).toEqual(
@@ -128,27 +170,6 @@ describe("playableValues (what is dimmed)", () => {
 });
 
 describe("selection", () => {
-  const table = (...texts: string[]) => classify(cards(...texts)) as ValidCombo;
-
-  it("describes nothing, an invalid set, a valid combo and a chop", () => {
-    expect(describeSelection([], null)).toEqual({ kind: "none" });
-    expect(describeSelection(cards("3S", "5C"), null)).toEqual({ kind: "invalid" });
-
-    const pair = describeSelection(cards("5S", "5C"), null);
-    expect(pair).toMatchObject({ kind: "valid", chop: false, combo: { type: "pair" } });
-
-    const four = describeSelection(cards("5S", "5C", "5D", "5H"), table("2D"));
-    expect(four).toMatchObject({ kind: "valid", chop: true, combo: { type: "four" } });
-
-    const sameType = describeSelection(cards("KS"), table("9D"));
-    expect(sameType).toMatchObject({ kind: "valid", chop: false });
-  });
-
-  it("is not a chop if it does not beat the table", () => {
-    const weak = describeSelection(cards("3S", "3C", "3D", "3H"), table("KD", "KH"));
-    expect(weak).toMatchObject({ kind: "valid", chop: false });
-  });
-
   it("drops selected cards that left the hand", () => {
     const hand = cards("3S", "4S");
     const selected = new Set([cardValue(card("3S")), cardValue(card("KC"))]);
@@ -156,21 +177,122 @@ describe("selection", () => {
   });
 });
 
-describe("comboLabel", () => {
-  const t = (lang: "en" | "vi") => (key: MessageKey, params?: Params) =>
-    translate(lang, key, params);
-  const valid = (texts: string[]) => classify(cards(...texts)) as ValidCombo;
+const tr = (lang: "en" | "vi") => (key: MessageKey, params?: Params) =>
+  translate(lang, key, params);
+const plain = (text: string) => text.replaceAll("\uFE0E", "");
 
-  it("names each combo in both languages and adds the size for runs", () => {
-    expect(comboLabel(t("en"), valid(["5S"]), false)).toBe("Single");
-    expect(comboLabel(t("vi"), valid(["5S"]), false)).toBe("Rác");
-    expect(comboLabel(t("en"), valid(["5S", "5C", "5D"]), false)).toBe("Triple");
-    expect(comboLabel(t("en"), valid(["3S", "4S", "5S", "6S"]), false)).toBe("Straight (4 cards)");
-    expect(comboLabel(t("vi"), valid(["3S", "4S", "5S"]), false)).toBe("Sảnh (3 lá)");
-    expect(comboLabel(t("en"), valid(["3S", "3C", "4S", "4C", "5S", "5C"]), true)).toBe(
-      "Double straight (3 pairs) · Chop",
+describe("isLegalSelection", () => {
+  const onTable = (hand: Card[], ...table: string[]) =>
+    view({ hand, table: { seat: 1, cards: cards(...table), chop: false } });
+
+  it("needs the selection to be exactly one of the legal plays, in any order", () => {
+    const v = onTable(cards("9S", "9C", "9D", "KC"), "8S", "8D");
+    expect(isLegalSelection(v, cards("9C", "9S"))).toBe(true);
+    expect(isLegalSelection(v, cards("9S"))).toBe(false);
+    expect(isLegalSelection(v, cards("9S", "9C", "9D"))).toBe(false);
+    expect(isLegalSelection(v, [])).toBe(false);
+  });
+
+  it("needs the required card", () => {
+    const v = view({ hand: cards("3C", "4S"), requiredCard: card("3C") });
+    expect(isLegalSelection(v, cards("4S"))).toBe(false);
+    expect(isLegalSelection(v, cards("3C"))).toBe(true);
+  });
+
+  it("is false when it is not my turn or I passed", () => {
+    expect(isLegalSelection(view({ whoseTurn: 1 }), cards("3S"))).toBe(false);
+    expect(isLegalSelection(view({ passed: [0] }), cards("3S"))).toBe(false);
+  });
+});
+
+describe("selectionHint", () => {
+  const hint = (lang: "en" | "vi", selected: string[], over: Partial<StateView> = {}) =>
+    plain(selectionHint(tr(lang), view({ hand: cards(...selected), ...over }), cards(...selected)));
+  const table = (...texts: string[]) => ({ seat: 1, cards: cards(...texts), chop: false });
+
+  it.each([
+    [["9H"], "9♥", "9♥"],
+    [["9S", "9C"], "Pair of 9s", "Đôi 9"],
+    [["JS", "JC", "JD"], "Triple of Js", "Sám J"],
+    [["2S", "2C", "2D", "2H"], "Four 2s", "Tứ quý 2"],
+    [["3S", "4S", "5S", "6S"], "Straight 3–6", "Sảnh 3–6"],
+    [["QS", "KS", "AS"], "Straight Q–A", "Sảnh Q–A"],
+    [["3S", "3C", "4S", "4C", "5S", "5C"], "Double straight 3–5", "Đôi thông 3–5"],
+  ])("names %s", (selected, en, vi) => {
+    expect(hint("en", selected)).toBe(en);
+    expect(hint("vi", selected)).toBe(vi);
+  });
+
+  it("asks for a selection, or for the required card, when nothing is selected", () => {
+    expect(hint("en", [])).toBe("Tap cards to select them");
+    expect(hint("en", [], { requiredCard: card("3C") })).toBe("First play must include 3♣");
+  });
+
+  it("says when the cards are not a combination", () => {
+    expect(hint("en", ["3S", "5C"])).toBe("Not a valid combination");
+    expect(hint("vi", ["3S", "5C"])).toBe("Bộ bài không hợp lệ");
+  });
+
+  it("says when the required card is missing", () => {
+    const over = { requiredCard: card("3C") };
+    expect(hint("en", ["4S"], over)).toBe("4♠ · First play must include 3♣");
+    expect(hint("vi", ["4S"], over)).toBe("4♠ · Nước đầu tiên phải có 3♣");
+  });
+
+  it.each([
+    [["9S"], ["10D"], "9♠ · Needs a card higher than 10♦", "9♠ · Cần một lá lớn hơn 10♦"],
+    [
+      ["9S"],
+      ["8S", "8D"],
+      "9♠ · Needs a pair higher than the pair of 8s",
+      "9♠ · Cần một đôi lớn hơn đôi 8",
+    ],
+    [
+      ["9S", "9C"],
+      ["4S", "4C", "4D"],
+      "Pair of 9s · Needs a triple higher than the triple of 4s",
+      "Đôi 9 · Cần một sám lớn hơn sám 4",
+    ],
+    [
+      ["9S"],
+      ["4S", "4C", "4D", "4H"],
+      "9♠ · Needs four of a kind higher than the four 4s",
+      "9♠ · Cần một tứ quý lớn hơn tứ quý 4",
+    ],
+    [
+      ["9S"],
+      ["4S", "5S", "6D"],
+      "9♠ · Needs a 3-card straight higher than the straight 4–6",
+      "9♠ · Cần một sảnh 3 lá lớn hơn sảnh 4–6",
+    ],
+    [
+      ["9S"],
+      ["4S", "4C", "5S", "5C", "6S", "6C"],
+      "9♠ · Needs a 3-pair double straight higher than the double straight 4–6",
+      "9♠ · Cần một đôi thông 3 đôi lớn hơn đôi thông 4–6",
+    ],
+  ])("%s on %s says what is needed", (selected, onTable, en, vi) => {
+    expect(hint("en", selected, { table: table(...onTable) })).toBe(en);
+    expect(hint("vi", selected, { table: table(...onTable) })).toBe(vi);
+  });
+
+  it("adds the highest card when only the suit makes the selection lose", () => {
+    expect(hint("en", ["8S", "8C"], { table: table("8D", "8H") })).toBe(
+      "Pair of 8s · Needs a pair higher than the pair of 8s (8♥ high)",
     );
-    expect(comboLabel(t("vi"), valid(["6S", "6C", "6D", "6H"]), true)).toBe("Tứ quý · Chặt");
+  });
+
+  it("marks a chop, using the same rule as the stats", () => {
+    const four = ["9S", "9C", "9D", "9H"];
+    expect(hint("en", four, { table: table("2D") })).toBe("Four 9s · Chop");
+    expect(hint("vi", four, { table: table("2D") })).toBe("Tứ quý 9 · Chặt");
+    const led = table("5S", "5C", "5D", "5H");
+    expect(hint("en", four, { table: led })).toBe("Four 9s");
+    expect(hint("en", four, { table: { ...led, chop: true } })).toBe("Four 9s · Chop");
+  });
+
+  it("gives no reason while it is not my turn, because the table will change", () => {
+    expect(hint("en", ["9S"], { whoseTurn: 1, table: table("10D") })).toBe("9♠");
   });
 });
 
