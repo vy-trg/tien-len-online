@@ -5,7 +5,7 @@ const mk = (code: string, now: number) =>
   createRoom({
     gameId: "g",
     code,
-    state: { phase: "lobby", players: [], game: null },
+    state: { phase: "lobby", host: 0, players: [], game: null },
     nextSeq: 0,
     now,
   });

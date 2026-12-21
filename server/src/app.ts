@@ -1,4 +1,7 @@
+import { existsSync } from "node:fs";
 import { createServer, type Server as HttpServer } from "node:http";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import type pg from "pg";
 import { Server } from "socket.io";
@@ -13,7 +16,13 @@ export interface AppOptions {
   now?: () => number;
   /** How often idle rooms are swept. */
   sweepMs?: number;
+  /** How long a bot waits before moving; tests shorten it. */
+  botDelayMs?: () => number;
+  /** Built client to serve. Defaults to client/dist; ignored if it has not been built. */
+  clientDir?: string;
 }
+
+const DEFAULT_CLIENT_DIR = fileURLToPath(new URL("../../client/dist", import.meta.url));
 
 export interface App {
   httpServer: HttpServer;
@@ -39,10 +48,27 @@ export function createApp(options: AppOptions): App {
     res.json({ ok: true, db });
   });
 
+  const clientDir = options.clientDir ?? DEFAULT_CLIENT_DIR;
+  if (existsSync(join(clientDir, "index.html"))) {
+    app.use(express.static(clientDir));
+    // Any other page load is the single-page app; /api and /socket.io are never rewritten.
+    app.use((req, res, next) => {
+      const isApi = req.path === "/api" || req.path.startsWith("/api/");
+      if (req.method !== "GET" || isApi || req.path.startsWith("/socket.io")) return next();
+      res.sendFile(join(clientDir, "index.html"));
+    });
+  }
+
   const httpServer = createServer(app);
   const io = new Server(httpServer);
   const rooms = new RoomRegistry();
-  registerSocketHandlers(io, { store: createEventStore(pool), rooms, rand: options.rand, now });
+  const handlers = registerSocketHandlers(io, {
+    store: createEventStore(pool),
+    rooms,
+    rand: options.rand,
+    now,
+    botDelayMs: options.botDelayMs,
+  });
 
   const sweeper = setInterval(() => {
     for (const code of rooms.sweep(now())) io.in(code).disconnectSockets(true);
@@ -53,9 +79,13 @@ export function createApp(options: AppOptions): App {
     httpServer,
     io,
     rooms,
+    /** Stops accepting connections, closes sockets, then waits for in-flight room work. */
     async close() {
       clearInterval(sweeper);
-      await io.close(); // also closes httpServer
+      handlers.stopBots();
+      const closing = io.close(); // also closes httpServer
+      await Promise.all(rooms.all().map((room) => room.idle()));
+      await closing;
     },
   };
 }

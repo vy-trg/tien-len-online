@@ -1,3 +1,4 @@
+import type { Socket } from "socket.io";
 import type { RoomState } from "./game/events";
 
 export interface Room {
@@ -7,6 +8,12 @@ export interface Room {
   /** Next free seq in this game's event log. */
   nextSeq: number;
   lastActivity: number;
+  /** Live connection per human seat. A human seat missing here is shown as disconnected. */
+  readonly sockets: Map<number, Socket>;
+  /** Pending easy-bot move, if it is a bot's turn. */
+  botTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Resolves once every job queued so far has finished. */
+  idle(): Promise<void>;
   /** Runs `fn` after every earlier job of this room has finished, so actions never interleave. */
   run<T>(fn: () => Promise<T>): Promise<T>;
 }
@@ -27,6 +34,9 @@ export function createRoom(init: {
     state: init.state,
     nextSeq: init.nextSeq,
     lastActivity: init.now,
+    sockets: new Map(),
+    botTimer: undefined,
+    idle: () => tail.then(() => undefined),
     run(fn) {
       const result = tail.then(fn, fn);
       tail = result.catch(() => undefined);
@@ -59,6 +69,14 @@ export class RoomRegistry {
   add(room: Room): void {
     this.reserved.delete(room.code);
     this.rooms.set(room.code, room);
+  }
+
+  remove(code: string): void {
+    this.rooms.delete(code);
+  }
+
+  all(): Room[] {
+    return [...this.rooms.values()];
   }
 
   get size(): number {
