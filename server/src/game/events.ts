@@ -1,5 +1,7 @@
 import {
   applyAction,
+  classify,
+  isChop,
   isGameOver,
   startFirstGame,
   startLaterGame,
@@ -46,6 +48,14 @@ export interface Player {
   readonly bot: boolean;
   /** Left on the Results screen; the seat keeps its number until a bot takes it. */
   readonly left: boolean;
+  /** Points over every finished game in this room; a bot that takes a seat starts at 0. */
+  readonly score: number;
+}
+
+export interface GameStats {
+  /** Rounds in which this seat made the last play, including the round that ended the game. */
+  readonly roundsWon: number;
+  readonly chops: number;
 }
 
 export interface RoomState {
@@ -54,9 +64,31 @@ export interface RoomState {
   readonly host: number;
   readonly players: readonly Player[];
   readonly game: GameState | null;
+  /** Games started in this room so far. */
+  readonly gameNumber: number;
+  /** Per seat, for the current or just finished game. */
+  readonly stats: readonly GameStats[];
+  /** Whether the play on the table was a chop, so beating it is one too. */
+  readonly tableIsChop: boolean;
 }
 
 export const MAX_PLAYERS = 4;
+
+/** Points by finishing place, for each number of players. Every row adds up to 0. */
+const POINTS: Record<number, readonly number[]> = {
+  2: [3, -3],
+  3: [3, 0, -3],
+  4: [3, 1, -1, -3],
+};
+
+const newGame = (state: RoomState, game: GameState): RoomState => ({
+  ...state,
+  phase: "playing",
+  game,
+  gameNumber: state.gameNumber + 1,
+  stats: state.players.map(() => ({ roundsWon: 0, chops: 0 })),
+  tableIsChop: false,
+});
 
 /**
  * Maps each remaining seat to its new seat when `leaving` goes: later seats shift down, so seats
@@ -85,7 +117,15 @@ function fail(event: GameEvent, why: string): never {
 export function applyEvent(state: RoomState | null, event: GameEvent): RoomState {
   if (event.type === "GameCreated") {
     if (state) fail(event, "game already exists");
-    return { phase: "lobby", host: 0, players: [], game: null };
+    return {
+      phase: "lobby",
+      host: 0,
+      players: [],
+      game: null,
+      gameNumber: 0,
+      stats: [],
+      tableIsChop: false,
+    };
   }
   if (!state) fail(event, "no GameCreated before it");
 
@@ -96,7 +136,7 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
         // A new bot takes the seat of a player who left, before the next game is dealt.
         if (!bot || !state.players[seat]?.left) fail(event, "only a bot can take a seat left");
         const players = state.players.map((p) =>
-          p.seat === seat ? { seat, name, tokenHash: null, bot: true, left: false } : p,
+          p.seat === seat ? { seat, name, tokenHash: null, bot: true, left: false, score: 0 } : p,
         );
         return { ...state, players };
       }
@@ -109,6 +149,7 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
         tokenHash: bot ? null : (tokenHash ?? null),
         bot,
         left: false,
+        score: 0,
       };
       return { ...state, players: [...state.players, player] };
     }
@@ -145,11 +186,11 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
       if (state.phase === "lobby") {
         if (!requiredCard) fail(event, "the first game needs a required card");
         const game: GameState = { ...startFirstGame(hands), whoseTurn: leader, requiredCard };
-        return { ...state, phase: "playing", game };
+        return newGame(state, game);
       }
       if (state.phase !== "finished" || !state.game) fail(event, "game already in progress");
       const game: GameState = { ...startLaterGame(hands, state.game.finished), whoseTurn: leader };
-      return { ...state, phase: "playing", game };
+      return newGame(state, game);
     }
     case "Played":
     case "Passed": {
@@ -160,13 +201,35 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
           : ({ type: "pass", seat: event.payload.seat } as const);
       const result = applyAction(state.game, action);
       if (!result.ok) fail(event, result.reason);
-      return { ...state, game: result.state };
+      const before = state.game.table;
+      const after = result.state;
+      const { seat } = event.payload;
+      let chop = false;
+      if (event.type === "Played") {
+        const combo = classify(event.payload.cards);
+        chop = combo.type !== "invalid" && isChop(before?.combo ?? null, state.tableIsChop, combo);
+      }
+      const roundOver = after.table === null || isGameOver(after);
+      const lastToPlay = event.type === "Played" ? seat : before?.seat;
+      const stats = state.stats.map((s, i) => ({
+        roundsWon: s.roundsWon + (roundOver && i === lastToPlay ? 1 : 0),
+        chops: s.chops + (chop && i === seat ? 1 : 0),
+      }));
+      const tableIsChop =
+        after.table !== null && (event.type === "Played" ? chop : state.tableIsChop);
+      return { ...state, game: after, stats, tableIsChop };
     }
     case "GameFinished": {
       if (state.phase !== "playing" || !state.game || !isGameOver(state.game)) {
         fail(event, "game is not over");
       }
-      return { ...state, phase: "finished" };
+      const { finished } = state.game;
+      const points = POINTS[state.players.length] ?? [];
+      const players = state.players.map((p) => ({
+        ...p,
+        score: p.score + (points[finished.indexOf(p.seat)] ?? 0),
+      }));
+      return { ...state, phase: "finished", players };
     }
   }
 }
