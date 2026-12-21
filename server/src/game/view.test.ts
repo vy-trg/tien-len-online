@@ -98,3 +98,20 @@ describe("viewFor", () => {
     },
   );
 });
+
+describe("viewFor presence", () => {
+  it("reports disconnected seats and which players are bots", () => {
+    const s = replay([
+      { type: "GameCreated", payload: {} },
+      { type: "PlayerJoined", payload: { seat: 0, name: "A", tokenHash: "h" } },
+      { type: "PlayerJoined", payload: { seat: 1, name: "Bot 1", bot: true } },
+    ]);
+    const v = viewFor(s, 0, [0]);
+    expect(v.disconnected).toEqual([0]);
+    expect(v.players.map((p) => p.bot)).toEqual([false, true]);
+    expect(JSON.stringify(v)).not.toContain("tokenHash");
+    expect(viewFor(s, 0).disconnected).toEqual([]);
+    expect(v.host).toBe(0);
+    expect(v.players.map((p) => p.left)).toEqual([false, false]);
+  });
+});

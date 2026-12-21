@@ -48,7 +48,10 @@ describe("applyEvent / replay", () => {
     if (start.type !== "GameStarted") throw new Error("unreachable");
     const { leader, requiredCard, hands } = start.payload;
     const s0 = replay([...lobbyEvents(4), start]);
-    const s1 = applyEvent(s0, { type: "Played", payload: { seat: leader, cards: [requiredCard] } });
+    const s1 = applyEvent(s0, {
+      type: "Played",
+      payload: { seat: leader, cards: [requiredCard as Card] },
+    });
     expect(s1.game?.hands[leader]).toHaveLength(12);
     expect(s1.game?.table?.seat).toBe(leader);
     expect(hands[leader]).toHaveLength(13);
@@ -64,7 +67,7 @@ describe("applyEvent / replay", () => {
     if (start.type !== "GameStarted") throw new Error("unreachable");
     applyEvent(s0, {
       type: "Played",
-      payload: { seat: start.payload.leader, cards: [start.payload.requiredCard] },
+      payload: { seat: start.payload.leader, cards: [start.payload.requiredCard as Card] },
     });
     expect(JSON.stringify(s0)).toBe(snapshot);
   });
