@@ -2,16 +2,35 @@ import {
   applyAction,
   isGameOver,
   startFirstGame,
+  startLaterGame,
   type Card,
   type GameState,
 } from "@tien-len/rules";
 
 export type GameEvent =
   | { type: "GameCreated"; payload: Record<string, never> }
-  | { type: "PlayerJoined"; payload: { seat: number; name: string; tokenHash: string } }
+  | {
+      type: "PlayerJoined";
+      /**
+       * Humans have a tokenHash; bots have `bot: true` and no token. On the Results screen it
+       * can only be a new bot taking the seat of a player who left.
+       */
+      payload: { seat: number; name: string; tokenHash?: string; bot?: boolean };
+    }
+  | {
+      type: "PlayerLeft";
+      /**
+       * In the lobby (no `phase`) later seats shift down; see seatsAfterLeave. With
+       * `phase: "finished"` seat numbers stay and the seat is only marked left. `host` names the
+       * new host when the host leaves; the server picks it using connection state, which the log
+       * does not hold.
+       */
+      payload: { seat: number; phase?: "finished"; host?: number };
+    }
   | {
       type: "GameStarted";
-      payload: { hands: Card[][]; leader: number; requiredCard: Card };
+      /** requiredCard is null for every game after the first. */
+      payload: { hands: Card[][]; leader: number; requiredCard: Card | null };
     }
   | { type: "Played"; payload: { seat: number; cards: Card[] } }
   | { type: "Passed"; payload: { seat: number } }
@@ -22,17 +41,41 @@ export type EventType = GameEvent["type"];
 export interface Player {
   readonly seat: number;
   readonly name: string;
-  /** sha256 hex of the seat token; the raw token is never stored. */
-  readonly tokenHash: string;
+  /** sha256 hex of the seat token (the raw token is never stored); null for bots. */
+  readonly tokenHash: string | null;
+  readonly bot: boolean;
+  /** Left on the Results screen; the seat keeps its number until a bot takes it. */
+  readonly left: boolean;
 }
 
 export interface RoomState {
   readonly phase: "lobby" | "playing" | "finished";
+  /** Seat that may start and restart. Seat 0 in the lobby; can move after a game. */
+  readonly host: number;
   readonly players: readonly Player[];
   readonly game: GameState | null;
 }
 
 export const MAX_PLAYERS = 4;
+
+/**
+ * Maps each remaining seat to its new seat when `leaving` goes: later seats shift down, so seats
+ * stay 0..n-1 in join order. If the host (seat 0) leaves, the lowest remaining human moves to
+ * seat 0 so the host is never a bot.
+ */
+export function seatsAfterLeave(players: readonly Player[], leaving: number): Map<number, number> {
+  const remaining = players.filter((p) => p.seat !== leaving);
+  if (leaving === 0) {
+    const host = remaining.findIndex((p) => !p.bot);
+    if (host > 0) remaining.unshift(...remaining.splice(host, 1));
+  }
+  return new Map(remaining.map((p, i) => [p.seat, i]));
+}
+
+/** Lowest-numbered human who is still in the room, other than `except`. */
+function lowestHuman(players: readonly Player[], except: number): number | undefined {
+  return players.find((p) => !p.bot && !p.left && p.seat !== except)?.seat;
+}
 
 function fail(event: GameEvent, why: string): never {
   throw new Error(`Cannot apply ${event.type}: ${why}`);
@@ -42,22 +85,70 @@ function fail(event: GameEvent, why: string): never {
 export function applyEvent(state: RoomState | null, event: GameEvent): RoomState {
   if (event.type === "GameCreated") {
     if (state) fail(event, "game already exists");
-    return { phase: "lobby", players: [], game: null };
+    return { phase: "lobby", host: 0, players: [], game: null };
   }
   if (!state) fail(event, "no GameCreated before it");
 
   switch (event.type) {
     case "PlayerJoined": {
-      const { seat, name, tokenHash } = event.payload;
+      const { seat, name, tokenHash, bot = false } = event.payload;
+      if (state.phase === "finished") {
+        // A new bot takes the seat of a player who left, before the next game is dealt.
+        if (!bot || !state.players[seat]?.left) fail(event, "only a bot can take a seat left");
+        const players = state.players.map((p) =>
+          p.seat === seat ? { seat, name, tokenHash: null, bot: true, left: false } : p,
+        );
+        return { ...state, players };
+      }
       if (state.phase !== "lobby") fail(event, "game already started");
       if (seat !== state.players.length || seat >= MAX_PLAYERS) fail(event, "bad seat");
-      return { ...state, players: [...state.players, { seat, name, tokenHash }] };
+      if (!bot && tokenHash === undefined) fail(event, "a human needs a token");
+      const player: Player = {
+        seat,
+        name,
+        tokenHash: bot ? null : (tokenHash ?? null),
+        bot,
+        left: false,
+      };
+      return { ...state, players: [...state.players, player] };
+    }
+    case "PlayerLeft": {
+      const { seat, phase, host } = event.payload;
+      const leaver = state.players.find((p) => p.seat === seat);
+      if (!leaver) fail(event, "no such seat");
+      if (state.phase === "finished") {
+        if (phase !== "finished") fail(event, "a leave after the game needs phase finished");
+        if (leaver.bot || leaver.left) fail(event, "that seat has no human to leave");
+        const players = state.players.map((p) =>
+          p.seat === seat ? { ...p, tokenHash: null, left: true } : p,
+        );
+        if (host !== undefined && seat !== state.host) fail(event, "only the host hands over");
+        if (host !== undefined && lowestHuman(players, seat) === undefined) {
+          fail(event, "no human to host");
+        }
+        const next = host ?? (seat === state.host ? lowestHuman(players, seat) : undefined);
+        if (host !== undefined && players[host]?.bot !== false) fail(event, "host must be human");
+        if (host !== undefined && players[host]?.left) fail(event, "host must still be here");
+        return { ...state, players, host: next ?? state.host };
+      }
+      if (state.phase !== "lobby" || phase !== undefined) fail(event, "game already started");
+      const newSeat = seatsAfterLeave(state.players, seat);
+      const players = state.players
+        .filter((p) => newSeat.has(p.seat))
+        .map((p) => ({ ...p, seat: newSeat.get(p.seat) as number }))
+        .sort((a, b) => a.seat - b.seat);
+      return { ...state, players };
     }
     case "GameStarted": {
       const { hands, leader, requiredCard } = event.payload;
-      if (state.phase !== "lobby") fail(event, "game already started");
       if (hands.length !== state.players.length) fail(event, "hands do not match players");
-      const game: GameState = { ...startFirstGame(hands), whoseTurn: leader, requiredCard };
+      if (state.phase === "lobby") {
+        if (!requiredCard) fail(event, "the first game needs a required card");
+        const game: GameState = { ...startFirstGame(hands), whoseTurn: leader, requiredCard };
+        return { ...state, phase: "playing", game };
+      }
+      if (state.phase !== "finished" || !state.game) fail(event, "game already in progress");
+      const game: GameState = { ...startLaterGame(hands, state.game.finished), whoseTurn: leader };
       return { ...state, phase: "playing", game };
     }
     case "Played":
