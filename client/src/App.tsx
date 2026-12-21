@@ -1,0 +1,91 @@
+import { useEffect, useState } from "react";
+import { ConnectionBanner } from "./components/Common";
+import { I18nProvider, useI18n } from "./i18nContext";
+import type { Store } from "./net/store";
+import { useStoreState } from "./net/useStore";
+import { Home } from "./screens/Home";
+import { Lobby } from "./screens/Lobby";
+import { Results } from "./screens/Results";
+import { Table } from "./screens/Table";
+
+/** True once `flag` has been on for `ms`, so a blip of a reconnect does not flash a banner. */
+function useAfterDelay(flag: boolean, ms: number): boolean {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!flag) return setLate(false);
+    if (ms === 0) return setLate(true);
+    const id = setTimeout(() => setLate(true), ms);
+    return () => clearTimeout(id);
+  }, [flag, ms]);
+  return flag && late;
+}
+
+interface Props {
+  store: Store;
+  /** How long the connection must be down before the banner shows. */
+  bannerDelayMs?: number;
+}
+
+export function App(props: Props) {
+  return (
+    <I18nProvider>
+      <Screens {...props} />
+    </I18nProvider>
+  );
+}
+
+function Screens({ store, bannerDelayMs = 800 }: Props) {
+  const { t } = useI18n();
+  const state = useStoreState(store);
+  const showBanner = useAfterDelay(!state.connected, bannerDelayMs);
+  const { view, session, error, notice } = state;
+  const initialCode = new URLSearchParams(location.search).get("room") ?? "";
+
+  let screen;
+  if (!view) {
+    screen = session ? (
+      <main className="screen">
+        <p className="hint" role="status">
+          {t("common.loading")}
+        </p>
+      </main>
+    ) : (
+      <Home
+        create={store.create}
+        join={store.join}
+        error={error}
+        notice={notice}
+        initialCode={initialCode}
+      />
+    );
+  } else if (view.phase === "lobby") {
+    screen = (
+      <Lobby
+        view={view}
+        code={session?.code ?? ""}
+        error={error}
+        addBot={store.addBot}
+        start={store.start}
+        leave={store.leave}
+      />
+    );
+  } else if (view.phase === "playing") {
+    screen = (
+      <Table
+        view={view}
+        error={error}
+        play={async (cards) => (await store.play(cards)).ok}
+        pass={store.pass}
+      />
+    );
+  } else {
+    screen = <Results view={view} error={error} again={store.again} leave={store.leave} />;
+  }
+
+  return (
+    <>
+      <ConnectionBanner visible={showBanner} kicked={state.kicked} onReconnect={store.reconnect} />
+      {screen}
+    </>
+  );
+}
