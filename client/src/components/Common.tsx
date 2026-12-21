@@ -1,18 +1,18 @@
-import { errorMessage } from "../i18n";
+import { errorMessage, type Lang } from "../i18n";
 import { useI18n } from "../i18nContext";
+
+const LANGUAGES: readonly Lang[] = ["en", "vi"];
 
 export function LanguageToggle() {
   const { lang, setLang, t } = useI18n();
-  const other = lang === "en" ? "vi" : "en";
   return (
-    <button
-      type="button"
-      className="lang-toggle"
-      aria-label={t("lang.switch")}
-      onClick={() => setLang(other)}
-    >
-      <span lang={other}>{t("lang.otherName")}</span>
-    </button>
+    <div className="lang-toggle" role="group" aria-label={t("lang.label")}>
+      {LANGUAGES.map((l) => (
+        <button key={l} type="button" aria-pressed={l === lang} onClick={() => setLang(l)}>
+          {l.toUpperCase()}
+        </button>
+      ))}
+    </div>
   );
 }
 

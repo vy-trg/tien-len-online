@@ -1,4 +1,7 @@
-import { Badge, ErrorLine, LanguageToggle } from "../components/Common";
+import { Badge, ErrorLine } from "../components/Common";
+import { Confetti, prefersReducedMotion } from "../components/Confetti";
+import { leaveCase, useLeaveDialog } from "../components/Leave";
+import { TopBar } from "../components/TopBar";
 import { useI18n } from "../i18nContext";
 import type { MessageKey } from "../i18n";
 import type { StateView } from "../protocol";
@@ -10,15 +13,28 @@ interface Props {
   leave(): void;
 }
 
+const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
+
 export function Results({ view, error, again, leave }: Props) {
   const { t } = useI18n();
   const isHost = view.host === view.seat;
+  const leaving = useLeaveDialog(leaveCase(view), leave);
+  const place = view.finishOrder.indexOf(view.seat) + 1;
+  const message = place === view.finishOrder.length ? "last" : place;
+  const ranking = [...view.players].sort((a, b) => b.score - a.score);
   return (
     <main className="screen results">
-      <div className="top-bar">
-        <h1 className="screen-title">{t("results.title")}</h1>
-        <LanguageToggle />
-      </div>
+      {place === 1 && <Confetti gameId={view.gameId} />}
+      <TopBar onHome={leaving.open} />
+      <header>
+        <h1 className="label">{t("results.title")}</h1>
+        <p
+          className="result-message"
+          data-celebrate={(place === 1 && !prefersReducedMotion()) || undefined}
+        >
+          {t(`results.message.${message}` as MessageKey)}
+        </p>
+      </header>
 
       <ol className="podium">
         {view.finishOrder.map((seat, index) => {
@@ -31,10 +47,41 @@ export function Results({ view, error, again, leave }: Props) {
               {seat === view.seat && <Badge>{t("badge.you")}</Badge>}
               {player.bot && <Badge>{t("badge.bot")}</Badge>}
               {player.left && <Badge tone="warn">{t("badge.left")}</Badge>}
+              <span className="cards-left">
+                {t(player.cardCount === 1 ? "results.cardsLeftOne" : "results.cardsLeftMany", {
+                  count: player.cardCount,
+                })}
+              </span>
             </li>
           );
         })}
       </ol>
+
+      {view.myStats && (
+        <dl className="stats">
+          <div>
+            <dt>{t("results.roundsWon")}</dt>
+            <dd>{view.myStats.roundsWon}</dd>
+          </div>
+          <div>
+            <dt>{t("results.chops")}</dt>
+            <dd>{view.myStats.chops}</dd>
+          </div>
+        </dl>
+      )}
+
+      <section>
+        <h2 id="scoreboard">{t("results.scoreboard")}</h2>
+        <ul className="scoreboard" aria-labelledby="scoreboard">
+          {ranking.map((p) => (
+            <li key={p.seat} data-me={p.seat === view.seat || undefined}>
+              <span>{p.name}</span>
+              <span className="score">{signed(p.score)}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="hint">{t("results.justForFun")}</p>
+      </section>
 
       <div className="actions">
         {isHost ? (
@@ -44,11 +91,12 @@ export function Results({ view, error, again, leave }: Props) {
         ) : (
           <p className="hint">{t("results.waitHost")}</p>
         )}
-        <button type="button" className="btn btn-quiet" onClick={leave}>
+        <button type="button" className="btn btn-quiet" onClick={leaving.open}>
           {t("results.leave")}
         </button>
         <ErrorLine code={error} />
       </div>
+      {leaving.dialog}
     </main>
   );
 }

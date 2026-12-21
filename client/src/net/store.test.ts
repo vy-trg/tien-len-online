@@ -5,6 +5,8 @@ import { createStore } from "./store";
 
 const view = (over: Partial<StateView> = {}): StateView => ({
   phase: "lobby",
+  gameId: "room:1",
+  myStats: null,
   seat: 0,
   host: 0,
   players: [],

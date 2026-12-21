@@ -16,7 +16,6 @@
   --warn: #8a4b00;
   --warn-bg: #fdecc8;
   --focus: #0b57d0;
-  --card-w: 56px;
   --radius: 14px;
   --font: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
@@ -100,13 +99,37 @@ h2 {
 
 .top-bar {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
 }
 
 .top-bar-end {
   justify-content: flex-end;
+}
+
+.bar-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.6rem;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.bar-button svg {
+  width: 1.35rem;
+  height: 1.35rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .screen-title {
@@ -185,14 +208,31 @@ h2 {
 }
 
 .lang-toggle {
+  display: flex;
   flex: none;
-  min-height: 2.75rem;
-  padding: 0.25rem 0.85rem;
+  overflow: hidden;
   border: 2px solid var(--line);
-  border-radius: 999px;
+  border-radius: 10px;
   background: var(--surface);
-  font-weight: 600;
+}
+
+.lang-toggle button {
+  min-width: 2.75rem;
+  min-height: 2.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 650;
   cursor: pointer;
+}
+
+.lang-toggle button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.lang-toggle button:focus-visible {
+  outline-offset: -3px;
 }
 
 .panel {
@@ -340,15 +380,26 @@ input[aria-invalid="true"] {
 }
 
 .badge {
-  max-width: 100%;
   padding: 0.1rem 0.5rem;
-  overflow: hidden;
   border-radius: 999px;
   background: var(--line);
   font-size: 0.75rem;
   font-weight: 650;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.label-short {
+  display: none;
+}
+
+@media (max-width: 359px) {
+  .label-full {
+    display: none;
+  }
+
+  .label-short {
+    display: inline;
+  }
 }
 
 .opponent .badge {
@@ -390,23 +441,138 @@ input[aria-invalid="true"] {
   font-weight: 800;
 }
 
+.result-message {
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.cards-left {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.stats {
+  display: flex;
+  gap: 2rem;
+  margin: 0;
+}
+
+.stats div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.stats dt {
+  color: var(--muted);
+}
+
+.stats dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.scoreboard {
+  margin: 0 0 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.scoreboard li {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.scoreboard li[data-me],
+.score {
+  font-weight: 800;
+}
+
+.score {
+  font-variant-numeric: tabular-nums;
+}
+
+.confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  overflow: hidden;
+  pointer-events: none;
+  animation: fade-out 1s 5s ease-in both;
+}
+
+.confetti i {
+  position: absolute;
+  top: -1rem;
+  width: 0.5rem;
+  height: 0.8rem;
+  animation: fall linear infinite backwards;
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.result-message[data-celebrate] {
+  transform-origin: left center;
+  animation: scale-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1.2) both;
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes fall {
+  to {
+    transform: translate(var(--drift), 105vh) rotate(720deg);
+  }
+}
+
+/* ---------- dialog ---------- */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 0.55);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: min(100%, 22rem);
+  padding: 1.25rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.dialog h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
 /* ---------- table ---------- */
 
 .table-screen {
   gap: 0.5rem;
-}
-
-.table-screen .top-bar {
-  margin-bottom: -0.25rem;
-}
-
-.table-screen .lang-toggle {
-  min-height: 2.5rem;
+  max-width: 84rem;
 }
 
 .opponents {
   display: flex;
-  flex: 1;
   gap: 0.4rem;
 }
 
@@ -414,9 +580,9 @@ input[aria-invalid="true"] {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.15rem;
   min-width: 0;
-  padding: 0.4rem;
+  padding: 0.3rem 0.5rem;
   border: 2px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
@@ -447,6 +613,7 @@ input[aria-invalid="true"] {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
+  min-height: 1.2rem;
 }
 
 .card-back {
@@ -490,15 +657,27 @@ input[aria-invalid="true"] {
 
 .played {
   display: flex;
-  flex-wrap: wrap;
   justify-content: center;
-  gap: 0.25rem;
+  width: 100%;
 }
 
-.table-card {
+.table-card,
+.hand-card {
+  flex: none;
+  width: var(--card-w);
+}
+
+.table-card,
+.hand-card img {
   display: block;
-  width: 3rem;
   height: auto;
+  border-radius: 6px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+}
+
+.hand-card img {
+  width: 100%;
+  pointer-events: none;
 }
 
 .played-by {
@@ -511,38 +690,24 @@ input[aria-invalid="true"] {
   gap: 0.6rem;
 }
 
-.required-hint {
-  padding: 0.35rem 0.7rem;
-  border-radius: 10px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 700;
-  text-align: center;
-}
-
 .selection {
   min-height: 1.4em;
-  color: var(--muted);
-  font-size: 0.9375rem;
+  font-weight: 650;
   text-align: center;
 }
 
 .hand {
   display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  padding-top: 1rem;
-}
-
-.hand-row {
-  display: flex;
   justify-content: center;
+  padding: 1.25rem 0 0.75rem;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .hand-card {
   position: relative;
-  flex: none;
-  width: var(--card-w);
   padding: 0;
   border: 0;
   border-radius: 6px;
@@ -550,29 +715,27 @@ input[aria-invalid="true"] {
   cursor: pointer;
   transition:
     transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1),
-    opacity 0.15s ease-out;
-}
-
-/* Cards overlap just enough to fit the row; the percentage is the row's width. */
-.hand-card + .hand-card {
-  margin-left: calc(-1 * max(0px, (var(--k) * var(--card-w) - 100%) / (var(--k) - 1)));
-}
-
-.hand-card img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 6px;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
-  pointer-events: none;
+    translate 0.1s ease-out;
 }
 
 .hand-card[aria-pressed="true"] {
   transform: translateY(-14px);
 }
 
-.hand-card[data-dimmed] {
-  opacity: 0.4;
+/* Separate from the selected lift, so the two add up. */
+.hand-card[data-touched] {
+  translate: 0 -6px;
+}
+
+.hand-card[data-playable]::after {
+  position: absolute;
+  bottom: -11px;
+  left: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink);
+  content: "";
 }
 
 .hand-card[data-required] img {

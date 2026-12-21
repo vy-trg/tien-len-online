@@ -22,3 +22,20 @@ export function removeStorage(key: string): void {
     // nothing to remove
   }
 }
+
+/** Same, for values that only matter while this tab is open. */
+export function readSession(key: string): string | null {
+  try {
+    return globalThis.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function writeSession(key: string, value: string): void {
+  try {
+    globalThis.sessionStorage.setItem(key, value);
+  } catch {
+    // The value just isn't remembered.
+  }
+}

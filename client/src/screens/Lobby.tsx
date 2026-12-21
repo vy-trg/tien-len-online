@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { Badge, ErrorLine, LanguageToggle } from "../components/Common";
+import { Badge, ErrorLine } from "../components/Common";
+import { leaveCase, useLeaveDialog } from "../components/Leave";
+import { TopBar } from "../components/TopBar";
 import { copyText } from "../lib/clipboard";
 import { useI18n } from "../i18nContext";
 import type { StateView } from "../protocol";
@@ -18,6 +20,7 @@ interface Props {
 export function Lobby({ view, code, error, addBot, start, leave }: Props) {
   const { t } = useI18n();
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const leaving = useLeaveDialog(leaveCase(view), leave);
   const isHost = view.host === view.seat;
   const full = view.players.length >= MAX_PLAYERS;
   const enough = view.players.length >= 2;
@@ -42,10 +45,8 @@ export function Lobby({ view, code, error, addBot, start, leave }: Props) {
 
   return (
     <main className="screen lobby">
-      <div className="top-bar">
-        <h1 className="screen-title">{t("lobby.title")}</h1>
-        <LanguageToggle />
-      </div>
+      <TopBar onHome={leaving.open} />
+      <h1 className="screen-title">{t("lobby.title")}</h1>
 
       <section className="code-card">
         <p className="label">{t("lobby.codeLabel")}</p>
@@ -107,11 +108,12 @@ export function Lobby({ view, code, error, addBot, start, leave }: Props) {
         ) : (
           <p className="hint">{t("lobby.waitHost")}</p>
         )}
-        <button type="button" className="btn btn-quiet" onClick={leave}>
+        <button type="button" className="btn btn-quiet" onClick={leaving.open}>
           {t("lobby.leave")}
         </button>
         <ErrorLine code={error} />
       </div>
+      {leaving.dialog}
     </main>
   );
 }
