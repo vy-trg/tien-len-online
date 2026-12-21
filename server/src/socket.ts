@@ -100,7 +100,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
   async function broadcast(room: Room): Promise<void> {
     const disconnected = disconnectedSeats(room);
     for (const [seat, socket] of room.sockets) {
-      socket.emit("state", viewFor(room.state, seat, disconnected));
+      socket.emit("state", viewFor(room.state, seat, disconnected, room.gameId));
     }
   }
 
