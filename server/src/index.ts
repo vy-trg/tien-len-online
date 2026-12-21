@@ -12,11 +12,26 @@ const app = createApp({ pool });
 
 app.httpServer.listen(PORT, () => console.log(`Server listening on :${PORT}`));
 
+let shuttingDown = false;
+async function shutdown(signal: string): Promise<void> {
+  if (shuttingDown) {
+    console.log("Forcing exit");
+    process.exit(1);
+  }
+  shuttingDown = true;
+  console.log(`${signal} received, shutting down`);
+  // If something hangs (a stuck DB call), do not keep the terminal waiting forever.
+  setTimeout(() => process.exit(1), 10_000).unref();
+  try {
+    await app.close();
+    await pool.end();
+    process.exit(0);
+  } catch (err) {
+    console.error("Shutdown failed", err);
+    process.exit(1);
+  }
+}
+
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.on(signal, () => {
-    void app
-      .close()
-      .then(() => pool.end())
-      .then(() => process.exit(0));
-  });
+  process.on(signal, () => void shutdown(signal));
 }
