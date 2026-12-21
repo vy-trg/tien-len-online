@@ -1,0 +1,8 @@
+Card faces: "English pattern" playing cards
+Author:     Dmitry Fomin (Дмитрий Фомин)
+Source:     https://commons.wikimedia.org/wiki/Category:SVG_English_pattern_playing_cards
+License:    CC0 1.0 Universal (public domain dedication)
+            https://creativecommons.org/publicdomain/zero/1.0/
+
+The 52 SVG files here are downloaded by scripts/fetch-cards.ts (npm run cards).
+The card back is drawn with CSS; no card back image is used.
