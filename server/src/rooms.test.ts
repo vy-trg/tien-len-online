@@ -13,6 +13,7 @@ const mk = (code: string, now: number) =>
       gameNumber: 0,
       stats: [],
       tableIsChop: false,
+      played: [],
     },
     nextSeq: 0,
     now,

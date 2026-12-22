@@ -14,6 +14,7 @@ import {
 import { seededRandomInt } from "../../testing/prng";
 import { shuffle } from "../shuffle";
 import { chooseEasyMove } from "./easy";
+import { botViewOf } from "./view";
 
 const hand = (...texts: string[]): Card[] => texts.map(card);
 
@@ -33,51 +34,55 @@ const play = (...texts: string[]) => ({ type: "play", cards: hand(...texts) });
 
 describe("chooseEasyMove", () => {
   it("leads with its smallest single", () => {
-    expect(chooseEasyMove(scenario(hand("9H", "4S", "6C"), null), 0)).toEqual(play("4S"));
+    expect(chooseEasyMove(botViewOf(scenario(hand("9H", "4S", "6C"), null), 0, [], false))).toEqual(
+      play("4S"),
+    );
   });
 
   it("leads with the required card on the first play", () => {
     const s = scenario(hand("3S", "3C", "4D", "5H"), null, card("3S"));
-    expect(chooseEasyMove(s, 0)).toEqual(play("3S"));
+    expect(chooseEasyMove(botViewOf(s, 0, [], false))).toEqual(play("3S"));
   });
 
   it("answers a single with the smallest higher single", () => {
     const s = scenario(hand("4S", "9H", "JC", "KD"), hand("8S"));
-    expect(chooseEasyMove(s, 0)).toEqual(play("9H"));
+    expect(chooseEasyMove(botViewOf(s, 0, [], false))).toEqual(play("9H"));
   });
 
   it("answers a pair with the smallest higher pair", () => {
     const s = scenario(hand("5S", "5C", "9S", "9D", "JC"), hand("4S", "4C"));
-    expect(chooseEasyMove(s, 0)).toEqual(play("5S", "5C"));
+    expect(chooseEasyMove(botViewOf(s, 0, [], false))).toEqual(play("5S", "5C"));
   });
 
   it("answers a straight with a straight of the same length", () => {
     const s = scenario(hand("4S", "5C", "6D", "7H", "8S", "KC"), hand("3S", "4C", "5D"));
-    expect(chooseEasyMove(s, 0)).toEqual(play("4S", "5C", "6D"));
+    expect(chooseEasyMove(botViewOf(s, 0, [], false))).toEqual(play("4S", "5C", "6D"));
   });
 
   it("passes when it cannot beat the table", () => {
-    expect(chooseEasyMove(scenario(hand("4S", "6C"), hand("9S")), 0)).toEqual({ type: "pass" });
+    expect(chooseEasyMove(botViewOf(scenario(hand("4S", "6C"), hand("9S")), 0, [], false))).toEqual(
+      { type: "pass" },
+    );
   });
 
   it("never chops a 2 with a four of a kind", () => {
     const s = scenario(hand("5S", "5C", "5D", "5H"), hand("2D"));
-    expect(chooseEasyMove(s, 0)).toEqual({ type: "pass" });
+    expect(chooseEasyMove(botViewOf(s, 0, [], false))).toEqual({ type: "pass" });
   });
 
   it("never chops with a double straight", () => {
     const s = scenario(hand("3S", "3C", "4S", "4C", "5S", "5C"), hand("2H"));
-    expect(chooseEasyMove(s, 0)).toEqual({ type: "pass" });
+    expect(chooseEasyMove(botViewOf(s, 0, [], false))).toEqual({ type: "pass" });
   });
 
   it("plays a higher 2 on a 2 (same type, not a chop)", () => {
     const s = scenario(hand("2H", "5S"), hand("2D"));
-    expect(chooseEasyMove(s, 0)).toEqual(play("2H"));
+    expect(chooseEasyMove(botViewOf(s, 0, [], false))).toEqual(play("2H"));
   });
 
   it("beats a four of a kind with a higher four of a kind", () => {
     const s = scenario(hand("9S", "9C", "9D", "9H"), hand("6S", "6C", "6D", "6H"));
-    expect(chooseEasyMove(s, 0)).toEqual(play("9S", "9C", "9D", "9H"));
+    expect(chooseEasyMove(botViewOf(s, 0, [], false))).toEqual(play("9S", "9C", "9D", "9H"));
   });
 });
 
@@ -117,7 +122,7 @@ describe("chooseEasyMove property", () => {
                 cards: plays[Math.floor(rand() * plays.length)] as Card[],
               } as const);
         } else {
-          action = { ...chooseEasyMove(state, seat), seat } as never;
+          action = { ...chooseEasyMove(botViewOf(state, seat, [], false)), seat } as never;
         }
         const result = applyAction(state, action);
         if (!result.ok) {

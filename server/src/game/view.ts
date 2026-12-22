@@ -1,11 +1,13 @@
 import type { Card } from "@tien-len/rules";
-import type { GameStats, RoomState } from "./events";
+import type { Difficulty, GameStats, RoomState } from "./events";
 
 export interface PlayerView {
   seat: number;
   name: string;
   cardCount: number;
   bot: boolean;
+  /** Null for humans. */
+  difficulty: Difficulty | null;
   /** Left on the Results screen; a bot takes the seat when the next game starts. */
   left: boolean;
   /** Points over every finished game in this room. */
@@ -52,6 +54,7 @@ export function viewFor(
       name: p.name,
       cardCount: game?.hands[p.seat]?.length ?? 0,
       bot: p.bot,
+      difficulty: p.difficulty,
       left: p.left,
       score: p.score,
     })),

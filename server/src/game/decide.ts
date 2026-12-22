@@ -8,7 +8,7 @@ import {
 } from "@tien-len/rules";
 import type { ErrorCode } from "../errors";
 import { deal } from "./deal";
-import { MAX_PLAYERS, type GameEvent, type RoomState } from "./events";
+import { MAX_PLAYERS, type Difficulty, type GameEvent, type RoomState } from "./events";
 import { cryptoRandomInt, shuffle, type RandomInt } from "./shuffle";
 
 export type Decision = { ok: true; events: GameEvent[] } | { ok: false; code: ErrorCode };
@@ -22,7 +22,7 @@ export function decideJoin(state: RoomState, name: string, tokenHash: string): D
   return { ok: true, events: [{ type: "PlayerJoined", payload: { seat, name, tokenHash } }] };
 }
 
-export function decideAddBot(state: RoomState, seat: number): Decision {
+export function decideAddBot(state: RoomState, seat: number, difficulty: Difficulty): Decision {
   if (seat !== state.host) return no("NOT_HOST");
   if (state.phase !== "lobby") return no("GAME_ALREADY_STARTED");
   if (state.players.length >= MAX_PLAYERS) return no("ROOM_FULL");
@@ -32,7 +32,7 @@ export function decideAddBot(state: RoomState, seat: number): Decision {
     events: [
       {
         type: "PlayerJoined",
-        payload: { seat: state.players.length, name: `Bot ${bots + 1}`, bot: true },
+        payload: { seat: state.players.length, name: `Bot ${bots + 1}`, bot: true, difficulty },
       },
     ],
   };
@@ -82,7 +82,7 @@ export function decideStart(
 }
 
 /**
- * "Play again": every seat whose player left gets a new bot first, then the previous winner leads
+ * "Play again": every seat whose player left gets a new medium bot first, then the previous winner leads
  * (even if that seat is now a bot) and there is no required card.
  */
 export function decideRestart(
@@ -97,7 +97,7 @@ export function decideRestart(
     .filter((p) => p.left)
     .map((p) => ({
       type: "PlayerJoined",
-      payload: { seat: p.seat, name: `Bot ${++bots}`, bot: true },
+      payload: { seat: p.seat, name: `Bot ${++bots}`, bot: true, difficulty: "medium" },
     }));
   const { hands } = deal(shuffle(fullDeck(), rand), state.players.length);
   const leader = laterGameLeader(state.game.finished);

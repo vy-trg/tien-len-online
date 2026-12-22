@@ -159,7 +159,7 @@ describe("room:leave", () => {
 
   it("removes the room when the last human leaves, even if bots are seated", async () => {
     const [host] = await h.lobbyOf(1);
-    await emit(host!.socket, "room:addBot");
+    await emit(host!.socket, "room:addBot", { difficulty: "easy" });
     await waitFor(() => last(host!).players.length === 2, "bot");
     expect((await emit(host!.socket, "room:leave")).ok).toBe(true);
     expect(h.app.rooms.get(host!.code)).toBeUndefined();
@@ -169,7 +169,7 @@ describe("room:leave", () => {
 
   it("host leaves with a bot at seat 1 and a human at seat 2: the human becomes host", async () => {
     const [host, p1] = (await h.lobbyOf(2)) as [Client, Client];
-    await emit(host.socket, "room:addBot"); // seat 2
+    await emit(host.socket, "room:addBot", { difficulty: "easy" }); // seat 2
     await waitFor(() => last(p1).players.length === 3, "bot");
     await emit(host.socket, "room:leave");
     await waitFor(() => last(p1).players.length === 2, "state");
@@ -269,8 +269,11 @@ describe("room:leave on the Results screen", () => {
 describe("room:addBot", () => {
   it("fills the next empty seat with a token-less bot, host only, lobby only", async () => {
     const [host, guest] = (await h.lobbyOf(2)) as [Client, Client];
-    expect(await emit(guest.socket, "room:addBot")).toMatchObject({ ok: false, code: "NOT_HOST" });
-    expect((await emit(host.socket, "room:addBot")).ok).toBe(true);
+    expect(await emit(guest.socket, "room:addBot", { difficulty: "easy" })).toMatchObject({
+      ok: false,
+      code: "NOT_HOST",
+    });
+    expect((await emit(host.socket, "room:addBot", { difficulty: "easy" })).ok).toBe(true);
     await waitFor(() => last(guest).players.length === 3, "bot");
     expect(last(guest).players.map((p) => [p.name, p.bot])).toEqual([
       ["P0", false],
@@ -282,19 +285,28 @@ describe("room:addBot", () => {
     const row = await h.pool.query(
       "SELECT payload FROM game_events WHERE type = 'PlayerJoined' AND payload->>'bot' = 'true'",
     );
-    expect(row.rows[0].payload).toEqual({ seat: 2, name: "Bot 1", bot: true });
+    expect(row.rows[0].payload).toEqual({ seat: 2, name: "Bot 1", bot: true, difficulty: "easy" });
+    expect(last(guest).players[2]).toMatchObject({ bot: true, difficulty: "easy" });
+    expect(await emit(host.socket, "room:addBot")).toMatchObject({ code: "INVALID_PAYLOAD" });
+    expect(await emit(host.socket, "room:addBot", { difficulty: "expert" })).toMatchObject({
+      code: "INVALID_PAYLOAD",
+    });
 
-    expect((await emit(host.socket, "room:addBot")).ok).toBe(true);
-    expect(await emit(host.socket, "room:addBot")).toMatchObject({ code: "ROOM_FULL" });
+    expect((await emit(host.socket, "room:addBot", { difficulty: "easy" })).ok).toBe(true);
+    expect(await emit(host.socket, "room:addBot", { difficulty: "easy" })).toMatchObject({
+      code: "ROOM_FULL",
+    });
     await emit(host.socket, "game:start");
-    expect(await emit(host.socket, "room:addBot")).toMatchObject({ code: "GAME_ALREADY_STARTED" });
+    expect(await emit(host.socket, "room:addBot", { difficulty: "easy" })).toMatchObject({
+      code: "GAME_ALREADY_STARTED",
+    });
   });
 });
 
 describe("bots in a game", () => {
   it("one human plus three bots play full games, and play again works", async () => {
     const [host] = await h.lobbyOf(1);
-    for (let i = 0; i < 3; i++) await emit(host!.socket, "room:addBot");
+    for (let i = 0; i < 3; i++) await emit(host!.socket, "room:addBot", { difficulty: "easy" });
     await waitFor(() => last(host!).players.length === 4, "bots");
     attachBot(host!.socket);
 
@@ -332,7 +344,7 @@ describe("bots in a game", () => {
 
   it("the first play of the first game with a bot leader includes the required card", async () => {
     const [host] = await h.lobbyOf(1);
-    await emit(host!.socket, "room:addBot");
+    await emit(host!.socket, "room:addBot", { difficulty: "easy" });
     await waitFor(() => last(host!).players.length === 2, "bot");
     await emit(host!.socket, "game:start");
     await waitFor(
@@ -355,7 +367,7 @@ describe("bots in a game", () => {
 describe("test teardown", () => {
   it("stops a game still waiting on a bot, so it cannot write after the tables are reset", async () => {
     const [host] = (await h.lobbyOf(1)) as [Client];
-    await emit(host.socket, "room:addBot");
+    await emit(host.socket, "room:addBot", { difficulty: "easy" });
     await emit(host.socket, "game:start");
     await waitFor(() => last(host).phase === "playing", "start");
     // If the human leads, play once so that it is the bot's turn.
