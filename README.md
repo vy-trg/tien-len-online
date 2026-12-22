@@ -26,6 +26,36 @@ flowchart LR
   R -. shared .-> C[Client: highlights legal plays]
 ```
 
+## Event sourcing and restart recovery
+Every change in a room (a player joins, the deal, a play, a pass) is an event. The server writes it to `game_events` first and only then updates its memory, so the log is the source of truth and the room in memory is a copy that can be rebuilt. This gives us:
+
+- **Restarts lose nothing.** Replaying the log goes through the same pure `applyEvent` as live play, so it ends in the same hands, table, turn and scores.
+- **No second copy to keep in sync.** There is no saved snapshot that could disagree with the history.
+- **Safe writes.** `(game_id, seq)` is unique, so two writers cannot both add the next event.
+
+```mermaid
+sequenceDiagram
+  participant P as Player
+  participant S as Server
+  participant DB as PostgreSQL
+  P->>S: game:play
+  S->>DB: append Played (seq n)
+  S-->>P: state
+  Note over S: restart, memory is lost
+  S->>DB: load active games and their events
+  DB-->>S: events 0..n
+  S->>S: replay into rooms, schedule bots
+  S->>S: start listening
+  P->>S: room:rejoin (seat token)
+  S-->>P: the same state
+```
+
+On startup the server recovers every room with an event in the last 30 minutes, including rooms on the Results screen. Lobbies and games idle for longer, and rooms every human has left, get a `GameAbandoned` event and are not loaded again. Only the sha256 of a seat token is in the log; the token itself stays on the player's phone.
+
+If the database cannot be reached at startup, the server exits instead of starting without its rooms.
+
+**Limitation:** this assumes one server process. If an old and a new server overlap (a zero-downtime deploy), the new one can hold an outdated copy of a room, and moves there fail with `CONFLICT` until the server is restarted.
+
 ## Rules (Southern Tiến Lên, default)
 See [docs/rules.md](docs/rules.md).
 
