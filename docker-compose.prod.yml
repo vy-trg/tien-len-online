@@ -1,0 +1,36 @@
+# See "Your own Linux server" in the README.
+# Its own project name, so it never touches the containers of the development docker-compose.yml.
+name: tien-len-prod
+
+services:
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgres://tienlen:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/tienlen
+      PORT: 3000
+    ports:
+      - "127.0.0.1:${APP_PORT:-3200}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    # The server gives itself 10 seconds to finish what players already sent.
+    stop_grace_period: 15s
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: tienlen
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: tienlen
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tienlen -d tienlen"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  pgdata:
