@@ -1,5 +1,6 @@
 import { errorMessage, type Lang } from "../i18n";
 import { useI18n } from "../i18nContext";
+import type { Difficulty } from "../protocol";
 
 const LANGUAGES: readonly Lang[] = ["en", "vi"];
 
@@ -51,4 +52,10 @@ export function ConnectionBanner({
 
 export function Badge({ children, tone }: { children: string; tone?: "warn" | "accent" }) {
   return <span className={`badge${tone ? ` badge-${tone}` : ""}`}>{children}</span>;
+}
+
+/** "Bot · Hard". Bots from logs written before levels existed play as easy. */
+export function BotBadge({ difficulty }: { difficulty: Difficulty | null }) {
+  const { t } = useI18n();
+  return <Badge>{t("badge.botLevel", { level: t(`bot.${difficulty ?? "easy"}`) })}</Badge>;
 }

@@ -1,4 +1,4 @@
-import { Badge, ErrorLine } from "../components/Common";
+import { Badge, BotBadge, ErrorLine } from "../components/Common";
 import { Confetti, prefersReducedMotion } from "../components/Confetti";
 import { leaveCase, useLeaveDialog } from "../components/Leave";
 import { TopBar } from "../components/TopBar";
@@ -45,7 +45,7 @@ export function Results({ view, error, again, leave }: Props) {
               <span className="place">{t(`results.place.${index + 1}` as MessageKey)}</span>
               <span className="seat-name">{player.name}</span>
               {seat === view.seat && <Badge>{t("badge.you")}</Badge>}
-              {player.bot && <Badge>{t("badge.bot")}</Badge>}
+              {player.bot && <BotBadge difficulty={player.difficulty} />}
               {player.left && <Badge tone="warn">{t("badge.left")}</Badge>}
               <span className="cards-left">
                 {t(player.cardCount === 1 ? "results.cardsLeftOne" : "results.cardsLeftMany", {

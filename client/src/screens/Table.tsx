@@ -1,7 +1,7 @@
 import { cardValue, type Card } from "@tien-len/rules";
 import { useState, type CSSProperties } from "react";
 import { CardBack, TableCard } from "../components/Cards";
-import { Badge, ErrorLine } from "../components/Common";
+import { Badge, BotBadge, ErrorLine } from "../components/Common";
 import { Hand } from "../components/Hand";
 import { useLeaveDialog } from "../components/Leave";
 import { TopBar } from "../components/TopBar";
@@ -166,7 +166,7 @@ function Opponent({ player, view }: { player: PlayerView; view: StateView }) {
         {t(countKey, { count: player.cardCount })}
       </span>
       <span className="badges">
-        {player.bot && <Badge>{t("badge.bot")}</Badge>}
+        {player.bot && <BotBadge difficulty={player.difficulty} />}
         {view.passed.includes(player.seat) && <Badge>{t("badge.passed")}</Badge>}
         {view.disconnected.includes(player.seat) && (
           <span

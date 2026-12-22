@@ -1,18 +1,20 @@
-import { useState } from "react";
-import { Badge, ErrorLine } from "../components/Common";
+import { useRef, useState } from "react";
+import { Badge, BotBadge, ErrorLine } from "../components/Common";
+import { Dialog } from "../components/Dialog";
 import { leaveCase, useLeaveDialog } from "../components/Leave";
 import { TopBar } from "../components/TopBar";
 import { copyText } from "../lib/clipboard";
 import { useI18n } from "../i18nContext";
-import type { StateView } from "../protocol";
+import type { Difficulty, StateView } from "../protocol";
 
 const MAX_PLAYERS = 4;
+const LEVELS: Difficulty[] = ["easy", "medium", "hard"];
 
 interface Props {
   view: StateView;
   code: string;
   error: string | null;
-  addBot(): void;
+  addBot(difficulty: Difficulty): void;
   start(): void;
   leave(): void;
 }
@@ -21,6 +23,8 @@ export function Lobby({ view, code, error, addBot, start, leave }: Props) {
   const { t } = useI18n();
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const leaving = useLeaveDialog(leaveCase(view), leave);
+  const [botMenu, setBotMenu] = useState(false);
+  const addBotButton = useRef<HTMLButtonElement>(null);
   const isHost = view.host === view.seat;
   const full = view.players.length >= MAX_PLAYERS;
   const enough = view.players.length >= 2;
@@ -84,7 +88,7 @@ export function Lobby({ view, code, error, addBot, start, leave }: Props) {
                 <span className="seat-name">{player.name}</span>
                 {seat === view.host && <Badge tone="accent">{t("badge.host")}</Badge>}
                 {seat === view.seat && <Badge>{t("badge.you")}</Badge>}
-                {player.bot && <Badge>{t("badge.bot")}</Badge>}
+                {player.bot && <BotBadge difficulty={player.difficulty} />}
                 {view.disconnected.includes(seat) && (
                   <Badge tone="warn">{t("badge.disconnected")}</Badge>
                 )}
@@ -100,7 +104,14 @@ export function Lobby({ view, code, error, addBot, start, leave }: Props) {
             <button type="button" className="btn btn-primary" disabled={!enough} onClick={start}>
               {t("lobby.start")}
             </button>
-            <button type="button" className="btn" disabled={full} onClick={addBot}>
+            <button
+              ref={addBotButton}
+              type="button"
+              className="btn"
+              disabled={full}
+              aria-haspopup="dialog"
+              onClick={() => setBotMenu(true)}
+            >
               {t("lobby.addBot")}
             </button>
             {!enough && <p className="hint">{t("lobby.needTwo")}</p>}
@@ -114,6 +125,33 @@ export function Lobby({ view, code, error, addBot, start, leave }: Props) {
         <ErrorLine code={error} />
       </div>
       {leaving.dialog}
+      {botMenu && addBotButton.current && (
+        <Dialog
+          title={t("lobby.addBot")}
+          returnTo={addBotButton.current}
+          onClose={() => setBotMenu(false)}
+        >
+          <div className="bot-levels">
+            {LEVELS.map((level, i) => (
+              <button
+                key={level}
+                type="button"
+                className="btn"
+                data-autofocus={i === 0 || undefined}
+                onClick={() => {
+                  setBotMenu(false);
+                  addBot(level);
+                }}
+              >
+                {t(`bot.${level}`)}
+              </button>
+            ))}
+            <button type="button" className="btn btn-quiet" onClick={() => setBotMenu(false)}>
+              {t("lobby.cancel")}
+            </button>
+          </div>
+        </Dialog>
+      )}
     </main>
   );
 }

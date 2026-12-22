@@ -564,6 +564,12 @@ input[aria-invalid="true"] {
   font-size: 1.25rem;
 }
 
+.bot-levels {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
 /* ---------- table ---------- */
 
 .table-screen {
