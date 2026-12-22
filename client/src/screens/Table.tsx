@@ -15,6 +15,7 @@ import {
   playableValues,
   reconcileSelection,
   selectionHint,
+  shortCard,
   sortHand,
   tableCombo,
 } from "../game/hand";
@@ -106,7 +107,9 @@ export function Table({ view, error, play, pass, practice }: Props) {
         ) : (
           <p className="played-by">
             {myTurn
-              ? t("table.emptyLead")
+              ? view.requiredCard
+                ? t("table.emptyLeadRequired", { card: shortCard(view.requiredCard) })
+                : t("table.emptyLead")
               : t("table.emptyOther", { name: name(view.whoseTurn ?? view.seat) })}
           </p>
         )}

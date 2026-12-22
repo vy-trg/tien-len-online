@@ -50,6 +50,7 @@
   "table.cardsOne": "{count} card",
   "table.cardsMany": "{count} cards",
   "table.emptyLead": "The table is empty. Lead any play.",
+  "table.emptyLeadRequired": "The table is empty. Lead a play that includes {card}.",
   "table.emptyOther": "The table is empty. Waiting for {name} to lead.",
   "table.lastPlay": "{name} played {combo}",
   "table.finished": "You finished {place} · Waiting for the others",

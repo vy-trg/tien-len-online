@@ -50,6 +50,7 @@
   "table.cardsOne": "{count} lá",
   "table.cardsMany": "{count} lá",
   "table.emptyLead": "Bàn đang trống. Bạn đánh trước.",
+  "table.emptyLeadRequired": "Bàn đang trống. Bạn đánh trước, nước này phải có {card}.",
   "table.emptyOther": "Bàn đang trống. Chờ {name} đánh trước.",
   "table.lastPlay": "{name} đánh {combo}",
   "table.finished": "Bạn đã về {place} · Đang chờ những người khác",
