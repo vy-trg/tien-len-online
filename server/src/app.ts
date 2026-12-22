@@ -7,6 +7,7 @@ import type pg from "pg";
 import { Server } from "socket.io";
 import { createEventStore } from "./db/eventStore";
 import type { RandomInt } from "./game/shuffle";
+import { recoverRooms } from "./recovery";
 import { RoomRegistry } from "./rooms";
 import { registerSocketHandlers } from "./socket";
 
@@ -28,6 +29,8 @@ export interface App {
   httpServer: HttpServer;
   io: Server;
   rooms: RoomRegistry;
+  /** Brings back the rooms that were active before a restart. Call once, before listening. */
+  recover(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -62,8 +65,9 @@ export function createApp(options: AppOptions): App {
   const httpServer = createServer(app);
   const io = new Server(httpServer);
   const rooms = new RoomRegistry();
+  const store = createEventStore(pool);
   const handlers = registerSocketHandlers(io, {
-    store: createEventStore(pool),
+    store,
     rooms,
     rand: options.rand,
     now,
@@ -79,6 +83,10 @@ export function createApp(options: AppOptions): App {
     httpServer,
     io,
     rooms,
+    async recover() {
+      await recoverRooms(store, rooms, now());
+      handlers.resumeBots();
+    },
     /** Stops accepting connections, closes sockets, then waits for in-flight room work. */
     async close() {
       clearInterval(sweeper);

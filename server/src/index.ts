@@ -10,6 +10,15 @@ if (!DATABASE_URL) {
 const pool = new pg.Pool({ connectionString: DATABASE_URL, connectionTimeoutMillis: 2000 });
 const app = createApp({ pool });
 
+try {
+  await app.recover();
+  console.log(`Recovered ${app.rooms.size} room(s)`);
+} catch (err) {
+  // Listening without the rooms would answer ROOM_NOT_FOUND, and clients would drop their tokens.
+  console.error("Could not recover rooms from the database", err);
+  process.exit(1);
+}
+
 app.httpServer.listen(PORT, () => console.log(`Server listening on :${PORT}`));
 
 let shuttingDown = false;

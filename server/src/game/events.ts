@@ -45,7 +45,9 @@ export type GameEvent =
     }
   | { type: "Played"; payload: { seat: number; cards: Card[] } }
   | { type: "Passed"; payload: { seat: number } }
-  | { type: "GameFinished"; payload: { finishOrder: number[] } };
+  | { type: "GameFinished"; payload: { finishOrder: number[] } }
+  /** The room is closed for good (idle, or no human left). Always the last event of a log. */
+  | { type: "GameAbandoned"; payload: Record<string, never> };
 
 export type EventType = GameEvent["type"];
 
@@ -252,6 +254,8 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
       }));
       return { ...state, phase: "finished", players };
     }
+    case "GameAbandoned":
+      return { ...state, phase: "finished" };
   }
 }
 

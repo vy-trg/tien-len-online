@@ -131,4 +131,11 @@ describe("applyEvent / replay", () => {
     expect(final.phase).toBe("finished");
     expect(new Set(final.game?.finished).size).toBe(4);
   });
+
+  it("replays a log with GameAbandoned, in the lobby and mid-game, keeping the rest of the state", () => {
+    const abandoned: GameEvent = { type: "GameAbandoned", payload: {} };
+    for (const log of [lobbyEvents(2), [...lobbyEvents(2), startedEvent(2, 1)]]) {
+      expect(replay([...log, abandoned])).toEqual({ ...replay(log), phase: "finished" });
+    }
+  });
 });
