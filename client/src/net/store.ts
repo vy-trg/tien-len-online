@@ -1,5 +1,5 @@
 import type { Card } from "@tien-len/rules";
-import { readStorage, removeStorage, writeStorage } from "../storage";
+import { readSession, readStorage, removeStorage, writeSession, writeStorage } from "../storage";
 import type { Difficulty, StateView } from "../protocol";
 
 /** The part of a socket.io client the store uses, so tests can fake it. */
@@ -36,9 +36,14 @@ export interface ClientState {
   /** The reason the last action failed, until the next action. */
   error: string | null;
   notice: "SESSION_EXPIRED" | null;
+  /** True for a moment after a lost connection is back and the seat was rejoined. */
+  reconnected: boolean;
 }
 
 const SESSION_KEY = "tienlen.session";
+/** Set while this tab shows a running game, so a page reload can be told from a fresh visit. */
+const IN_GAME_KEY = "tienlen.inGame";
+const RECONNECTED_MS = 3000;
 const ACK_TIMEOUT_MS = 5000;
 const REJOIN_RETRY_MS = 2000;
 const REJOIN_TRIES = 3;
@@ -66,7 +71,10 @@ export function createStore(socket: NetSocket) {
     session: loadSession(),
     error: null,
     notice: null,
+    reconnected: false,
   };
+  let connectionLost = readSession(IN_GAME_KEY) === "1";
+  let reconnectedTimer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
 
   function set(patch: Partial<ClientState>) {
@@ -91,6 +99,8 @@ export function createStore(socket: NetSocket) {
 
   function dropSession(patch: Partial<ClientState> = {}) {
     removeStorage(SESSION_KEY);
+    writeSession(IN_GAME_KEY, "");
+    connectionLost = false;
     set({ session: null, view: null, ...patch });
   }
 
@@ -102,11 +112,21 @@ export function createStore(socket: NetSocket) {
     return ack;
   }
 
+  function showReconnected() {
+    connectionLost = false;
+    set({ reconnected: true });
+    clearTimeout(reconnectedTimer);
+    reconnectedTimer = setTimeout(() => set({ reconnected: false }), RECONNECTED_MS);
+  }
+
   function rejoin(attempt = 1) {
     const session = state.session;
     if (!session) return;
     void request("room:rejoin", session).then((ack) => {
-      if (ack.ok) return;
+      if (ack.ok) {
+        if (connectionLost) showReconnected();
+        return;
+      }
       if (ack.code === "INVALID_TOKEN" || ack.code === "ROOM_NOT_FOUND") {
         return dropSession({ notice: "SESSION_EXPIRED" });
       }
@@ -126,11 +146,13 @@ export function createStore(socket: NetSocket) {
     rejoin();
   });
   socket.on("disconnect", (reason: string) => {
+    if (state.view) connectionLost = true;
     // After "io server disconnect" socket.io does not retry by itself, and we must not either:
     // two tabs holding the same seat would kick each other forever.
     set({ connected: false, kicked: reason === "io server disconnect" });
   });
   socket.on("state", (view: StateView) => {
+    writeSession(IN_GAME_KEY, view.phase === "playing" ? "1" : "");
     const samePhase = state.view?.phase === view.phase;
     set({ view, error: samePhase ? state.error : null });
   });
