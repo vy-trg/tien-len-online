@@ -5,3 +5,5 @@ export * from "./leader";
 export * from "./round";
 export * from "./legal";
 export * from "./chop";
+export * from "./easyBot";
+export * from "./shuffle";
