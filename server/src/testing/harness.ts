@@ -1,10 +1,13 @@
 import type { AddressInfo } from "node:net";
+import type pg from "pg";
 import { io as connect, type Socket } from "socket.io-client";
 import { expect } from "vitest";
 import { createApp, type App, type AppOptions } from "../app";
 import { createEventStore } from "../db/eventStore";
+import { INSTANCE_LOCK_KEY } from "../db/instanceLock";
 import type { StateView } from "../game/view";
-import { createTestPool } from "./db";
+import { pickMove } from "./bot";
+import { createTestPool, TEST_DATABASE_URL } from "./db";
 
 export interface Client {
   socket: Socket;
@@ -33,6 +36,42 @@ export async function waitFor(cond: () => boolean, what: string, ms = 5000) {
 
 export const last = (c: Pick<Client, "states">) => c.states.at(-1) as StateView;
 
+const isTurnOf = (c: Pick<Client, "states">) =>
+  last(c).phase === "playing" && last(c).whoseTurn === last(c).seat;
+
+/** Plays for the humans, one move at a time, until `done`. Unlike attachBot, it can stop mid-game. */
+export async function playUntil(players: Pick<Client, "socket" | "states">[], done: () => boolean) {
+  const end = Date.now() + 15_000;
+  while (!done()) {
+    if (Date.now() > end) throw new Error("playUntil timed out");
+    const c = players.find(isTurnOf);
+    if (!c) {
+      await new Promise((r) => setTimeout(r, 5));
+      continue;
+    }
+    const seen = c.states.length;
+    const move = pickMove(last(c))!;
+    const ack =
+      move.type === "play"
+        ? await emit(c.socket, "game:play", { cards: move.cards })
+        : await emit(c.socket, "game:pass");
+    expect(ack).toMatchObject({ ok: true });
+    await waitFor(() => c.states.length > seen, "state after a move");
+    await new Promise((r) => setTimeout(r, 60)); // stay under the per-socket rate limit
+  }
+}
+
+/** Drops the connection holding the instance lock, as a database restart or network cut would. */
+export async function killLockConnection(pool: pg.Pool) {
+  const { rowCount } = await pool.query(
+    `SELECT pg_terminate_backend(pid) FROM pg_locks
+      WHERE locktype = 'advisory' AND granted AND objid = $1
+        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+    [INSTANCE_LOCK_KEY],
+  );
+  expect(rowCount).toBe(1);
+}
+
 /** One app on a random port, one pool, and helpers to open clients against it. */
 export function createHarness(options: Partial<AppOptions> = {}) {
   const pool = createTestPool();
@@ -41,18 +80,26 @@ export function createHarness(options: Partial<AppOptions> = {}) {
   let app!: App;
   let url = "";
 
-  async function start(overrides: Partial<AppOptions> = {}, recover = false) {
-    app = createApp({ pool, ...options, ...overrides });
-    if (recover) await app.recover();
+  /** Listens at once, as index.ts does. `wait: false` returns before the app is active. */
+  async function start(overrides: Partial<AppOptions> = {}, { wait = true } = {}) {
+    app = createApp({
+      pool,
+      lockUrl: TEST_DATABASE_URL,
+      lockRetryMs: 20,
+      ...options,
+      ...overrides,
+    });
     await new Promise<void>((resolve) => app.httpServer.listen(0, "127.0.0.1", resolve));
     url = `http://127.0.0.1:${(app.httpServer.address() as AddressInfo).port}`;
+    app.start();
+    if (wait) await waitFor(() => app.active, "the app to become active");
   }
 
   /** Closes the app gracefully and starts a new one on the same database, as index.ts does. */
   async function restart(overrides: Partial<AppOptions> = {}) {
     await app.close();
     for (const s of sockets.splice(0)) s.disconnect();
-    await start(overrides, true);
+    await start(overrides);
   }
 
   function open() {

@@ -75,6 +75,11 @@ export class RoomRegistry {
     this.rooms.delete(code);
   }
 
+  clear(): void {
+    this.rooms.clear();
+    this.reserved.clear();
+  }
+
   all(): Room[] {
     return [...this.rooms.values()];
   }

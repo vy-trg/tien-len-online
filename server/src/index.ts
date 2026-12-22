@@ -1,25 +1,27 @@
-import pg from "pg";
+import type { AddressInfo } from "node:net";
 import { createApp } from "./app";
 import { DATABASE_URL, PORT } from "./config";
+import { createPool } from "./db/pool";
 
 if (!DATABASE_URL) {
   console.error("DATABASE_URL is not set (see .env.example)");
   process.exit(1);
 }
 
-const pool = new pg.Pool({ connectionString: DATABASE_URL, connectionTimeoutMillis: 2000 });
-const app = createApp({ pool });
+const pool = createPool(DATABASE_URL, {
+  connectionTimeoutMillis: 2000,
+  // Without a limit, a query on a dead network would block its room, and the shutdown, for minutes.
+  query_timeout: 10_000,
+});
+const app = createApp({ pool, lockUrl: DATABASE_URL });
 
-try {
-  await app.recover();
-  console.log(`Recovered ${app.rooms.size} room(s)`);
-} catch (err) {
-  // Listening without the rooms would answer ROOM_NOT_FOUND, and clients would drop their tokens.
-  console.error("Could not recover rooms from the database", err);
-  process.exit(1);
-}
-
-app.httpServer.listen(PORT, () => console.log(`Server listening on :${PORT}`));
+// Listen before waiting for the lock: the host stops the old server, which holds the lock, only
+// once this one answers its health check.
+app.httpServer.listen(PORT, "0.0.0.0", () => {
+  const { address, port } = app.httpServer.address() as AddressInfo;
+  console.log(`Server listening on ${address}:${port}, waiting for the instance lock`);
+  app.start();
+});
 
 let shuttingDown = false;
 async function shutdown(signal: string): Promise<void> {

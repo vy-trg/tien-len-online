@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import pg from "pg";
+import type pg from "pg";
+import { createPool } from "./pool";
 
 const MIGRATIONS_DIR = fileURLToPath(new URL("../../db/migrations/", import.meta.url));
 
@@ -50,7 +51,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error("DATABASE_URL is not set");
     process.exit(1);
   }
-  const pool = new pg.Pool({ connectionString: DATABASE_URL });
+  const pool = createPool(DATABASE_URL);
   try {
     const applied = await migrate(pool);
     console.log(applied.length ? `Applied: ${applied.join(", ")}` : "Nothing to migrate");
