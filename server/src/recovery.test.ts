@@ -1,11 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { replay, type GameEvent } from "./game/events";
-import { pickMove } from "./testing/bot";
 import { resetTables } from "./testing/db";
-import { createHarness, emit, last, waitFor, type Client } from "./testing/harness";
+import { createHarness, emit, last, playUntil, waitFor, type Client } from "./testing/harness";
 import { seededRandomInt } from "./testing/prng";
-
-type Player = Pick<Client, "socket" | "states">;
 
 const h = createHarness({ rand: seededRandomInt(77), botDelayMs: () => 5 });
 beforeAll(() => h.start());
@@ -15,31 +12,6 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 afterAll(() => h.stop());
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const isTurnOf = (c: Player) => last(c).phase === "playing" && last(c).whoseTurn === last(c).seat;
-
-/** Plays for the humans, one move at a time, until `done`. Unlike attachBot, it can stop mid-game. */
-async function playUntil(players: Player[], done: () => boolean) {
-  const end = Date.now() + 15_000;
-  while (!done()) {
-    if (Date.now() > end) throw new Error("playUntil timed out");
-    const c = players.find(isTurnOf);
-    if (!c) {
-      await sleep(5);
-      continue;
-    }
-    const seen = c.states.length;
-    const move = pickMove(last(c))!;
-    const ack =
-      move.type === "play"
-        ? await emit(c.socket, "game:play", { cards: move.cards })
-        : await emit(c.socket, "game:pass");
-    expect(ack).toMatchObject({ ok: true });
-    await waitFor(() => c.states.length > seen, "state after a move");
-    await sleep(60); // stay under the per-socket rate limit
-  }
-}
 
 /** Two humans (seats 0, 1) and two bots, still in the lobby. */
 async function humansAndBots(): Promise<[Client, Client]> {

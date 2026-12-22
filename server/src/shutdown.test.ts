@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { createApp, type App } from "./app";
+import { createApp, type App, type AppOptions } from "./app";
 import { createRoom } from "./rooms";
-import { createTestPool } from "./testing/db";
+import { createTestPool, TEST_DATABASE_URL } from "./testing/db";
 
 const pool = createTestPool();
 const apps: App[] = [];
@@ -13,8 +13,8 @@ afterEach(async () => {
   for (const a of apps.splice(0)) await a.close();
 });
 
-async function listen(options: Parameters<typeof createApp>[0] = { pool }) {
-  const app = createApp(options);
+async function listen(options: Partial<AppOptions> = {}) {
+  const app = createApp({ pool, lockUrl: TEST_DATABASE_URL, ...options });
   apps.push(app);
   await new Promise<void>((r) => app.httpServer.listen(0, "127.0.0.1", r));
   return { app, url: `http://127.0.0.1:${(app.httpServer.address() as AddressInfo).port}` };
@@ -68,7 +68,7 @@ describe("serving the built client", () => {
   writeFileSync(join(dir, "asset.txt"), "asset");
 
   it("serves files, falls back to index.html for app routes, and leaves /api alone", async () => {
-    const { url } = await listen({ pool, clientDir: dir });
+    const { url } = await listen({ clientDir: dir });
     expect(await fetch(`${url}/asset.txt`).then((r) => r.text())).toBe("asset");
     expect(await fetch(`${url}/`).then((r) => r.text())).toContain("<title>spa</title>");
     expect(await fetch(`${url}/room/ABCDE`).then((r) => r.text())).toContain("<title>spa</title>");
@@ -78,7 +78,7 @@ describe("serving the built client", () => {
   });
 
   it("does nothing when there is no build", async () => {
-    const { url } = await listen({ pool, clientDir: join(dir, "missing") });
+    const { url } = await listen({ clientDir: join(dir, "missing") });
     expect((await fetch(`${url}/`)).status).toBe(404);
   });
 });

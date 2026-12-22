@@ -8,7 +8,7 @@ import { createApp, type App } from "./app";
 import { createEventStore } from "./db/eventStore";
 import { replay } from "./game/events";
 import type { StateView } from "./game/view";
-import { createTestPool, resetTables } from "./testing/db";
+import { createTestPool, resetTables, TEST_DATABASE_URL } from "./testing/db";
 import { attachBot } from "./testing/bot";
 import { seededRandomInt } from "./testing/prng";
 
@@ -28,10 +28,12 @@ const sockets: Socket[] = [];
 
 beforeAll(async () => {
   await new Promise<void>((resolve) => {
-    app = createApp({ pool, rand: seededRandomInt(2024) });
+    app = createApp({ pool, lockUrl: TEST_DATABASE_URL, rand: seededRandomInt(2024) });
     app.httpServer.listen(0, "127.0.0.1", resolve);
   });
   url = `http://127.0.0.1:${(app.httpServer.address() as AddressInfo).port}`;
+  app.start();
+  await waitFor(() => app.active, "the app to become active");
 });
 beforeEach(() => resetTables(pool));
 afterEach(() => {
@@ -98,17 +100,17 @@ const last = (c: TestClient) => c.states.at(-1) as StateView;
 describe("health", () => {
   it("reports db true when Postgres answers and db false when it does not", async () => {
     const ok = await fetch(`${url}/api/health`).then((r) => r.json());
-    expect(ok).toEqual({ ok: true, db: true });
+    expect(ok).toEqual({ ok: true, db: true, active: true });
 
     const dead = new pg.Pool({
       connectionString: "postgres://x:x@127.0.0.1:1/x",
       connectionTimeoutMillis: 500,
     });
-    const deadApp = createApp({ pool: dead });
+    const deadApp = createApp({ pool: dead, lockUrl: "postgres://x:x@127.0.0.1:1/x" });
     await new Promise<void>((r) => deadApp.httpServer.listen(0, "127.0.0.1", r));
     const port = (deadApp.httpServer.address() as AddressInfo).port;
     const bad = await fetch(`http://127.0.0.1:${port}/api/health`).then((r) => r.json());
-    expect(bad).toEqual({ ok: true, db: false });
+    expect(bad).toEqual({ ok: true, db: false, active: false });
     await deadApp.close();
     await dead.end();
   });

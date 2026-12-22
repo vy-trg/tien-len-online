@@ -41,12 +41,13 @@ async function inTransaction<T>(pool: pg.Pool, fn: (c: pg.PoolClient) => Promise
     await client.query("BEGIN");
     const result = await fn(client);
     await client.query("COMMIT");
+    client.release();
     return result;
   } catch (err) {
-    await client.query("ROLLBACK").catch(() => undefined);
+    // Close the connection instead of reusing it: Postgres rolls back by itself, and after a
+    // timeout or a drop the connection may be unusable.
+    client.release(err as Error);
     throw err;
-  } finally {
-    client.release();
   }
 }
 

@@ -16,6 +16,8 @@ const SERVER_ERROR_CODES = [
   "INVALID_TOKEN",
   "CONFLICT",
   "DB_ERROR",
+  /** This instance does not serve rooms (yet). The seat is safe; try again in a moment. */
+  "SERVER_STARTING",
 ] as const;
 
 /** Every code the server can send, including the rules' reject reasons. */

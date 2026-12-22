@@ -31,11 +31,16 @@ export interface SocketData {
 export interface Deps {
   store: EventStore;
   rooms: RoomRegistry;
+  /** Whether this instance may serve rooms now. While it may not, every event is refused. */
+  isActive: () => boolean;
   rand?: RandomInt;
   now?: () => number;
   /** How long a bot "thinks" before it moves. */
   botDelayMs?: () => number;
 }
+
+/** Wait before a bot tries again after a database error. */
+const BOT_RETRY_MS = 2000;
 
 /** A human-feeling pause: 600-900 ms. */
 export const botDelayMs = (rand: RandomInt = cryptoRandomInt): number => 600 + rand(301);
@@ -43,8 +48,12 @@ export const botDelayMs = (rand: RandomInt = cryptoRandomInt): number => 600 + r
 export interface SocketHandlers {
   /** Schedules the bot of every room where it is a bot's turn (used after recovery). */
   resumeBots(): void;
-  /** Cancels pending bot moves and stops scheduling new ones (used on shutdown). */
+  /** Cancels pending bot moves; none are scheduled while the instance is not active. */
   stopBots(): void;
+  /** Resolves once all work accepted so far is finished. */
+  drain(): Promise<void>;
+  /** Closes every connection so that clients reconnect and rejoin by themselves. */
+  dropConnections(): void;
 }
 
 type Ack = (response: unknown) => void;
@@ -89,11 +98,28 @@ function seatForToken(state: RoomState, seatToken: string): number | undefined {
 }
 
 export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
-  const { store, rooms } = deps;
+  const { store, rooms, isActive } = deps;
   const rand = deps.rand ?? cryptoRandomInt;
   const now = deps.now ?? Date.now;
   const botDelay = deps.botDelayMs ?? (() => botDelayMs());
-  let botsStopped = false;
+  const inFlight = new Set<Promise<void>>();
+
+  /** Runs `work`, reports its failure, and lets drain() wait for it. */
+  function track(work: Promise<void>, onError: (err: unknown) => void): void {
+    const job = work.catch(onError).finally(() => inFlight.delete(job));
+    inFlight.add(job);
+  }
+
+  /**
+   * Cuts the connection under the socket. Unlike disconnect(), which tells the client its seat was
+   * taken over, this looks like a network drop, so the client reconnects and rejoins.
+   */
+  function dropConnection(socket: Socket): void {
+    const data = socket.data as SocketData;
+    data.code = undefined;
+    data.seat = undefined;
+    socket.conn.close();
+  }
 
   const disconnectedSeats = (room: Room): number[] =>
     room.state.players
@@ -108,22 +134,29 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
   }
 
   /** If it is a bot's turn, queues its move after a short delay. Called inside the room queue. */
-  function scheduleBot(room: Room): void {
+  function scheduleBot(room: Room, delayMs?: number): void {
     const game = room.state.game;
-    if (botsStopped || room.botTimer || room.state.phase !== "playing" || !game) return;
+    if (!isActive() || rooms.get(room.code) !== room) return;
+    if (room.botTimer || room.state.phase !== "playing" || !game) return;
     if (isGameOver(game)) return;
     const seat = game.whoseTurn;
     if (!room.state.players[seat]?.bot) return;
     room.botTimer = setTimeout(() => {
       room.botTimer = undefined;
-      room.run(() => botTurn(room, seat)).catch((err: unknown) => console.error("[bot]", err));
-    }, botDelay());
+      track(
+        room.run(() => botTurn(room, seat)),
+        (err) => {
+          console.error("[bot]", err);
+          scheduleBot(room, BOT_RETRY_MS);
+        },
+      );
+    }, delayMs ?? botDelay());
   }
 
   async function botTurn(room: Room, seat: number): Promise<void> {
     const { state } = room;
     const game = state.game;
-    if (botsStopped || rooms.get(room.code) !== room) return;
+    if (!isActive() || rooms.get(room.code) !== room) return;
     if (state.phase !== "playing" || !game || game.whoseTurn !== seat) return;
     const player = state.players[seat];
     if (!player?.bot) return;
@@ -136,10 +169,50 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
     await broadcast(room);
   }
 
-  /** Writes the events to Postgres first, then updates memory. Returns false on a DB conflict. */
+  /**
+   * Rebuilds a room whose memory no longer matches its event log, and sends everyone the result.
+   * Called inside the room queue.
+   */
+  async function reload(room: Room): Promise<void> {
+    const events = await store.load(room.gameId);
+    const before = room.state.players;
+    const seated = [...room.sockets];
+    room.state = replay(events);
+    room.nextSeq = events.length;
+    clearTimeout(room.botTimer);
+    room.botTimer = undefined;
+
+    // Seat numbers may have changed, so find each player again by their token.
+    room.sockets.clear();
+    for (const [oldSeat, socket] of seated) {
+      const tokenHash = before[oldSeat]?.tokenHash;
+      const player = room.state.players.find((p) => !p.left && p.tokenHash === tokenHash);
+      if (tokenHash && player) {
+        (socket.data as SocketData).seat = player.seat;
+        room.sockets.set(player.seat, socket);
+      } else {
+        dropConnection(socket); // its rejoin is answered with INVALID_TOKEN
+      }
+    }
+    if (events.at(-1)?.type === "GameAbandoned") {
+      rooms.remove(room.code);
+      for (const socket of room.sockets.values()) dropConnection(socket);
+      return;
+    }
+    scheduleBot(room);
+    await broadcast(room);
+  }
+
+  /**
+   * Writes the events to Postgres first, then updates memory. On a conflict the log has events
+   * this instance does not know: reloads the room and returns false.
+   */
   async function commit(room: Room, events: GameEvent[]): Promise<boolean> {
     const result = await store.append(room.gameId, room.nextSeq, events);
-    if (!result.ok) return false;
+    if (!result.ok) {
+      await reload(room);
+      return false;
+    }
     room.state = events.reduce(applyEvent, room.state);
     room.nextSeq = result.nextSeq;
     room.lastActivity = now();
@@ -165,14 +238,22 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
         const last = args.at(-1);
         const ack = typeof last === "function" ? (args.pop() as Ack) : undefined;
         if (!bucket.take()) return fail(ack, "RATE_LIMITED");
+        if (!isActive()) return fail(ack, "SERVER_STARTING");
         const parsed = schemas[event].safeParse(args[0]);
         if (!parsed.success) return fail(ack, "INVALID_PAYLOAD");
-        handler(parsed.data as never, ack).catch((err: unknown) => {
+        track(handler(parsed.data as never, ack), (err) => {
           console.error(`[${event}]`, err);
           fail(ack, "DB_ERROR");
         });
       });
     }
+
+    /** Queues `job` in the room, unless the room is gone by the time its turn comes. */
+    const inRoom = (room: Room, ack: Ack | undefined, job: () => Promise<void>) =>
+      room.run(async () => {
+        if (rooms.get(room.code) === room) return job();
+        fail(ack, isActive() ? "ROOM_NOT_FOUND" : "SERVER_STARTING");
+      });
 
     /** Runs a decided action for the socket's own room, serialised with the room's other actions. */
     async function act(ack: Ack | undefined, decide: (room: Room, seat: number) => Decision) {
@@ -180,7 +261,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       const room = rooms.get(data.code);
       if (!room) return fail(ack, "ROOM_NOT_FOUND");
       const seat = data.seat;
-      await room.run(async () => {
+      await inRoom(room, ack, async () => {
         const decision = decide(room, seat);
         if (!decision.ok) return fail(ack, decision.code);
         if (!(await commit(room, decision.events))) return fail(ack, "CONFLICT");
@@ -227,7 +308,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       if (data.code !== undefined) return fail(ack, "ALREADY_IN_ROOM");
       const room = rooms.get(p.code.trim().toUpperCase());
       if (!room) return fail(ack, "ROOM_NOT_FOUND");
-      await room.run(async () => {
+      await inRoom(room, ack, async () => {
         const seatToken = randomBytes(32).toString("hex");
         const decision = decideJoin(room.state, p.name, sha256(seatToken));
         if (!decision.ok) return fail(ack, decision.code);
@@ -246,8 +327,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       if (data.code !== undefined) return fail(ack, "ALREADY_IN_ROOM");
       const room = rooms.get(p.code.trim().toUpperCase());
       if (!room) return fail(ack, "ROOM_NOT_FOUND");
-      await room.run(async () => {
-        if (rooms.get(room.code) !== room) return fail(ack, "ROOM_NOT_FOUND");
+      await inRoom(room, ack, async () => {
         const seat = seatForToken(room.state, p.seatToken);
         if (seat === undefined) return fail(ack, "INVALID_TOKEN");
         const old = room.sockets.get(seat);
@@ -272,7 +352,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       if (data.code === undefined || data.seat === undefined) return fail(ack, "NOT_IN_ROOM");
       const room = rooms.get(data.code);
       if (!room) return fail(ack, "ROOM_NOT_FOUND");
-      await room.run(async () => {
+      await inRoom(room, ack, async () => {
         const seat = data.seat;
         if (seat === undefined || room.sockets.get(seat) !== socket)
           return fail(ack, "NOT_IN_ROOM");
@@ -323,15 +403,16 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       const code = data.code;
       const room = code === undefined ? undefined : rooms.get(code);
       if (!room) return;
-      room
-        .run(async () => {
+      track(
+        room.run(async () => {
           // Only the seat's current socket counts; a replaced one must not mark it disconnected.
           const seat = data.seat;
           if (seat === undefined || room.sockets.get(seat) !== socket) return;
           room.sockets.delete(seat);
           await broadcast(room);
-        })
-        .catch((err: unknown) => console.error("[disconnect]", err));
+        }),
+        (err) => console.error("[disconnect]", err),
+      );
     });
 
     on("game:start", (_p, ack) => act(ack, (room, seat) => decideStart(room.state, seat, rand)));
@@ -350,8 +431,13 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       for (const room of rooms.all()) scheduleBot(room);
     },
     stopBots() {
-      botsStopped = true;
       for (const room of rooms.all()) clearTimeout(room.botTimer);
+    },
+    async drain() {
+      await Promise.all([...inFlight, ...rooms.all().map((room) => room.idle())]);
+    },
+    dropConnections() {
+      for (const socket of io.sockets.sockets.values()) dropConnection(socket);
     },
   };
 }
