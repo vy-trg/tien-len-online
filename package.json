@@ -17,6 +17,7 @@
     "migrate": "npm run migrate -w server",
     "dev": "run-p dev:server dev:client",
     "smoke": "tsx scripts/smoke.ts",
+    "bench:bots": "tsx scripts/bench-bots.ts",
     "dev:server": "npm run dev -w server",
     "dev:client": "npm run dev -w client",
     "build": "npm run build -w client",
