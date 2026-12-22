@@ -49,6 +49,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const nameField = () => screen.getByLabelText(/^(Your name|Tên của bạn)$/) as HTMLInputElement;
+const codeField = () => screen.getByLabelText(/^(Room code|Mã phòng)$/) as HTMLInputElement;
+const typeName = (value: string) => fireEvent.change(nameField(), { target: { value } });
+const typeCode = (value: string) => fireEvent.change(codeField(), { target: { value } });
+const named = (name: string) => screen.getByRole("button", { name });
+const press = (name: string) => fireEvent.click(named(name));
+const isPrimary = (name: string) => named(name).classList.contains("btn-primary");
+
 describe("Home", () => {
   const props = () => ({
     create: vi.fn(async () => true),
@@ -57,6 +65,7 @@ describe("Home", () => {
     notice: null,
     onRules: vi.fn(),
     onTutorial: vi.fn(),
+    onLeaveInvite: vi.fn(),
   });
 
   it("shows the no-money note in both languages", () => {
@@ -105,15 +114,14 @@ describe("Home", () => {
     expect(p.join).toHaveBeenCalledWith("ABCDE", "Bo");
   });
 
-  it("fills the code from a shared link and remembers the name", () => {
+  it("remembers the name", () => {
     const p = props();
-    const { unmount } = show(<Home {...p} initialCode="wxyz2" />);
-    expect((screen.getByLabelText("Room code") as HTMLInputElement).value).toBe("WXYZ2");
-    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Cam" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create Room" }));
+    const { unmount } = show(<Home {...p} />);
+    typeName("Cam");
+    press("Create Room");
     unmount();
     show(<Home {...p} />);
-    expect((screen.getByLabelText("Your name") as HTMLInputElement).value).toBe("Cam");
+    expect(nameField().value).toBe("Cam");
   });
 
   it("shows the server's reason in the current language and the expired-session notice", () => {
@@ -133,6 +141,281 @@ describe("Home", () => {
     expect(screen.getByRole("button", { name: "Tạo phòng" })).toBeTruthy();
     expect(localStorage.getItem("tienlen.lang")).toBe("vi");
     expect(document.documentElement.lang).toBe("vi");
+  });
+});
+
+describe("Home: create or join", () => {
+  const props = () => ({
+    create: vi.fn(async () => true),
+    join: vi.fn(async () => true),
+    error: null,
+    notice: null,
+    onRules: vi.fn(),
+    onTutorial: vi.fn(),
+    onLeaveInvite: vi.fn(),
+  });
+  const describedBy = (el: HTMLElement) =>
+    document.getElementById(el.getAttribute("aria-describedby") ?? "")?.textContent;
+
+  it("has the name above both actions, in neither one's section", () => {
+    show(<Home {...props()} />);
+    const section = nameField().closest("section")!;
+    expect(within(section).queryAllByRole("button")).toEqual([]);
+    expect(section.contains(codeField())).toBe(false);
+    for (const el of [named("Create Room"), codeField(), named("Join Room")]) {
+      expect(nameField().compareDocumentPosition(el)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+  });
+
+  it("makes Join the primary button only while the code is complete, without moving anything", () => {
+    show(<Home {...props()} />);
+    const order = () => screen.getAllByRole("button").map((b) => b.textContent);
+    const before = order();
+    for (const [code, joins] of [
+      ["", false],
+      ["ABCD", false],
+      ["ABCDE", true],
+      ["ABC", false],
+    ] as const) {
+      typeCode(code);
+      expect([isPrimary("Join Room"), isPrimary("Create Room")]).toEqual([joins, !joins]);
+      expect(order()).toEqual(before);
+    }
+  });
+
+  it.each([
+    { lang: "en" as const, hint: "Enter your name above, then join." },
+    { lang: "vi" as const, hint: "Nhập tên của bạn ở trên rồi vào phòng nhé." },
+  ])("asks for the name under a complete code ($lang)", ({ lang, hint }) => {
+    show(<Home {...props()} />, lang);
+    typeCode("ABCD");
+    expect(screen.queryByText(hint)).toBeNull();
+    typeCode("ABCDE");
+    expect(describedBy(codeField())).toBe(hint);
+    typeName("An");
+    expect(screen.queryByText(hint)).toBeNull();
+    expect(codeField().hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  describe("from an invite link", () => {
+    it.each([
+      {
+        lang: "en" as const,
+        title: "You're invited to room WXYZ2",
+        join: "Join Room",
+        own: "Create my own room instead",
+        create: "Create Room",
+      },
+      {
+        lang: "vi" as const,
+        title: "Bạn được mời vào phòng WXYZ2",
+        join: "Vào phòng",
+        own: "Tạo phòng riêng",
+        create: "Tạo phòng",
+      },
+    ])(
+      "offers only the name and Join, or a way out ($lang)",
+      ({ lang, title, join, own, create }) => {
+        const p = props();
+        show(<Home {...p} initialCode="wxyz2" />, lang);
+        expect(screen.getByRole("heading", { name: title })).toBeTruthy();
+        expect(screen.queryByLabelText(/^(Room code|Mã phòng)$/)).toBeNull();
+        expect(screen.queryByRole("button", { name: create })).toBeNull();
+        expect(isPrimary(join)).toBe(true);
+        typeName("An");
+        press(join);
+        expect(p.join).toHaveBeenCalledWith("WXYZ2", "An");
+
+        press(own);
+        expect(p.onLeaveInvite).toHaveBeenCalledOnce();
+        expect(screen.queryByText(title)).toBeNull();
+        expect(codeField().value).toBe("");
+        expect(nameField().value).toBe("An");
+        expect(isPrimary(create)).toBe(true);
+        expect(document.activeElement).toBe(named(create));
+      },
+    );
+
+    it.each(["", "ABC", "ABCDEF", "AB-DE"])("ignores a link whose code is %j", (code) => {
+      show(<Home {...props()} initialCode={code} />);
+      expect(screen.queryByText(/You're invited/)).toBeNull();
+      expect(named("Create Room")).toBeTruthy();
+    });
+
+    it.each(["ROOM_NOT_FOUND", "ROOM_FULL", "GAME_ALREADY_STARTED"])(
+      "keeps the reason and the way out after %s",
+      (error) => {
+        show(<Home {...props()} initialCode="ABCDE" error={error} />);
+        expect(screen.getByRole("alert").textContent).not.toBe("");
+        expect(named("Create my own room instead")).toBeTruthy();
+        expect(named("Join Room")).toBeTruthy();
+      },
+    );
+
+    it("needs a name", () => {
+      const p = props();
+      show(<Home {...p} initialCode="ABCDE" />);
+      press("Join Room");
+      expect(p.join).not.toHaveBeenCalled();
+      expect(describedBy(nameField())).toBe("Enter your name (1–20 characters) to join.");
+      expect(document.activeElement).toBe(nameField());
+    });
+  });
+
+  describe("Create Room with something in the code field", () => {
+    it.each([
+      {
+        lang: "en" as const,
+        create: "Create Room",
+        title: "Join room ABCDE or create a new one?",
+        join: "Join ABCDE",
+        fresh: "Create a new room",
+      },
+      {
+        lang: "vi" as const,
+        create: "Tạo phòng",
+        title: "Vào phòng ABCDE hay tạo phòng mới?",
+        join: "Vào ABCDE",
+        fresh: "Tạo phòng mới",
+      },
+    ])("asks which one for a complete code ($lang)", ({ lang, create, title, join, fresh }) => {
+      const p = props();
+      show(<Home {...p} />, lang);
+      typeName("An");
+      typeCode("ABCDE");
+      press(create);
+      expect(screen.getByRole("dialog", { name: title })).toBeTruthy();
+      expect(p.create).not.toHaveBeenCalled();
+      expect([isPrimary(join), isPrimary(fresh)]).toEqual([true, false]);
+      expect(document.activeElement).toBe(named(join));
+      press(join);
+      expect(p.join).toHaveBeenCalledWith("ABCDE", "An");
+      expect(screen.queryByRole("dialog")).toBeNull();
+
+      press(create);
+      press(fresh);
+      expect(p.create).toHaveBeenCalledWith("An");
+      expect(p.join).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it.each([
+      {
+        lang: "en" as const,
+        create: "Create Room",
+        title: "Create a new room?",
+        fresh: "Create a new room",
+        back: "Go back",
+      },
+      {
+        lang: "vi" as const,
+        create: "Tạo phòng",
+        title: "Tạo phòng mới?",
+        fresh: "Tạo phòng mới",
+        back: "Quay lại",
+      },
+    ])("confirms for an incomplete code ($lang)", ({ lang, create, title, fresh, back }) => {
+      const p = props();
+      show(<Home {...p} />, lang);
+      typeName("An");
+      typeCode("AB");
+      press(create);
+      expect(screen.getByRole("dialog", { name: title })).toBeTruthy();
+      press(back);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(p.create).not.toHaveBeenCalled();
+      press(create);
+      press(fresh);
+      expect(p.create).toHaveBeenCalledWith("An");
+    });
+
+    it.each(["Escape", "backdrop"])("closing with %s changes nothing", (how) => {
+      const p = props();
+      show(<Home {...p} />);
+      typeName("An");
+      typeCode("ABCDE");
+      press("Create Room");
+      const dialog = screen.getByRole("dialog");
+      if (how === "Escape") fireEvent.keyDown(dialog, { key: "Escape" });
+      else fireEvent.click(dialog.parentElement!);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect([nameField().value, codeField().value]).toEqual(["An", "ABCDE"]);
+      expect(p.create).not.toHaveBeenCalled();
+      expect(p.join).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(named("Create Room"));
+    });
+
+    it("checks the name before asking", () => {
+      show(<Home {...props()} />);
+      typeCode("ABCDE");
+      press("Create Room");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(nameField());
+      expect(describedBy(nameField())).toBe("Enter a name of 1–20 characters.");
+    });
+  });
+
+  it.each([
+    { lang: "en" as const, join: "Join Room", error: "Enter your name (1–20 characters) to join." },
+    { lang: "vi" as const, join: "Vào phòng", error: "Nhập tên (1–20 ký tự) để vào phòng." },
+  ])("joining without a name goes to the name field and says why ($lang)", (c) => {
+    const p = props();
+    show(<Home {...p} />, c.lang);
+    typeCode("ABCDE");
+    press(c.join);
+    expect(p.join).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(nameField());
+    expect(describedBy(nameField())).toBe(c.error);
+  });
+
+  describe("Enter", () => {
+    const enter = (el: HTMLElement, init = {}) => fireEvent.keyDown(el, { key: "Enter", ...init });
+
+    it.each([
+      ["name", nameField],
+      ["code", codeField],
+    ])("in the %s field does what the primary button does", (_which, field) => {
+      const p = props();
+      show(<Home {...p} />);
+      typeName("An");
+      enter(field());
+      expect(p.create).toHaveBeenCalledWith("An");
+      typeCode("ABCDE");
+      enter(field());
+      expect(p.join).toHaveBeenCalledWith("ABCDE", "An");
+      expect(p.create).toHaveBeenCalledOnce();
+    });
+
+    it("joins from an invite", () => {
+      const p = props();
+      show(<Home {...p} initialCode="ABCDE" />);
+      typeName("An");
+      enter(nameField());
+      expect(p.join).toHaveBeenCalledWith("ABCDE", "An");
+    });
+
+    it("with an incomplete code asks first, and the same key press cannot answer", () => {
+      const p = props();
+      show(<Home {...p} />);
+      typeName("An");
+      typeCode("AB");
+      // fireEvent returns false when the default action, a press of the newly focused button, is off.
+      expect(enter(codeField())).toBe(false);
+      expect(screen.getByRole("dialog", { name: "Create a new room?" })).toBeTruthy();
+      expect(p.create).not.toHaveBeenCalled();
+    });
+
+    it("is ignored while an IME is composing", () => {
+      const p = props();
+      show(<Home {...p} />);
+      typeName("Vy");
+      enter(nameField(), { isComposing: true });
+      enter(nameField(), { keyCode: 229 }); // Safari: composition just ended with this key
+      typeCode("ABCDE");
+      enter(codeField(), { isComposing: true });
+      expect(p.create).not.toHaveBeenCalled();
+      expect(p.join).not.toHaveBeenCalled();
+    });
   });
 });
 
