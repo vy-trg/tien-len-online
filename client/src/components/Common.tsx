@@ -29,19 +29,19 @@ export function ErrorLine({ code }: { code: string | null }) {
 
 export function ConnectionBanner({
   visible,
-  kicked,
+  status,
   onReconnect,
 }: {
   visible: boolean;
-  kicked: boolean;
+  status: "kicked" | "waking" | "reconnecting" | "connecting";
   onReconnect(): void;
 }) {
   const { t } = useI18n();
   if (!visible) return null;
   return (
     <div className="banner" role="status">
-      <span>{kicked ? t("banner.kicked") : t("banner.reconnecting")}</span>
-      {kicked && (
+      <span>{t(`banner.${status}`)}</span>
+      {status === "kicked" && (
         <button type="button" className="btn btn-small" onClick={onReconnect}>
           {t("banner.reconnect")}
         </button>

@@ -197,10 +197,10 @@ describe("Practice", () => {
 });
 
 describe("App navigation", () => {
-  it("opens Rules, Tutorial and Home without the server and without the reconnect banner", () => {
+  it("opens Home, Rules and Tutorial without ever connecting to the server", () => {
     const socket = new FakeSocket();
     render(<App store={createStore(socket)} bannerDelayMs={0} />);
-    expect(screen.getByText("Reconnecting…")).toBeTruthy();
+    expect(screen.queryByText("Reconnecting…")).toBeNull();
     press("How to play");
     expect(screen.getByRole("heading", { level: 1, name: "How to play" })).toBeTruthy();
     expect(screen.queryByText("Reconnecting…")).toBeNull();
@@ -208,5 +208,19 @@ describe("App navigation", () => {
     expect(screen.getByRole("img", { name: "Lesson 1 of 4" })).toBeTruthy();
     press("Home");
     expect(button("Create Room")).toBeTruthy();
+    expect(socket.connectCalls).toBe(0);
+  });
+
+  it("opening Practice while Create Room is still connecting gives up the connection", () => {
+    const socket = new FakeSocket();
+    render(<App store={createStore(socket)} bannerDelayMs={0} />);
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "An" } });
+    press("Create Room");
+    expect(socket.connectCalls).toBe(1);
+    expect(screen.getByText("Connecting…")).toBeTruthy();
+    press("How to play");
+    expect(socket.disconnectCalls).toBe(1);
+    press("Home");
+    expect(screen.queryByText("Connecting…")).toBeNull();
   });
 });

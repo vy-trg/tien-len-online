@@ -1,5 +1,7 @@
 {
   "app.name": "Tiến Lên",
+  "banner.connecting": "Đang kết nối…",
+  "banner.waking": "Đang đánh thức server, có thể mất khoảng một phút",
   "banner.reconnecting": "Đang kết nối lại…",
   "banner.kicked": "Chỗ ngồi này đang mở ở tab hoặc cửa sổ khác.",
   "banner.reconnect": "Kết nối lại ở đây",
@@ -104,6 +106,7 @@
   "error.INVALID_TOKEN": "Không thể khôi phục chỗ ngồi của bạn.",
   "error.CONFLICT": "Ván vừa thay đổi cùng lúc. Hãy thử lại.",
   "error.DB_ERROR": "Máy chủ gặp sự cố. Hãy thử lại sau.",
+  "error.SERVER_STARTING": "Máy chủ đang khởi động. Hãy thử lại sau giây lát.",
   "error.NETWORK": "Máy chủ không trả lời. Hãy kiểm tra kết nối.",
   "error.UNKNOWN": "Đã xảy ra lỗi.",
   "lang.label": "Language / Ngôn ngữ",

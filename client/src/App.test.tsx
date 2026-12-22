@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { createStore } from "./net/store";
 import type { StateView } from "./protocol";
@@ -30,6 +30,8 @@ function setup() {
   act(() => socket.connectNow());
   return { socket, store };
 }
+
+afterEach(() => vi.useRealTimers());
 
 describe("App", () => {
   it("starts on Home, goes to the lobby after creating a room, and back after leaving", async () => {
@@ -84,5 +86,36 @@ describe("App", () => {
     await waitFor(() =>
       expect(screen.getByText("Your previous room is no longer available.")).toBeTruthy(),
     );
+  });
+
+  it.each([
+    ["en", "Reconnecting…", "Waking up the server, this can take a minute"],
+    ["vi", "Đang kết nối lại…", "Đang đánh thức server, có thể mất khoảng một phút"],
+  ])("explains a cold start after 3 seconds of connecting (%s)", async (lang, soon, late) => {
+    vi.useFakeTimers();
+    localStorage.setItem("tienlen.lang", lang);
+    localStorage.setItem("tienlen.session", JSON.stringify({ code: "ABCDE", seatToken: "t" }));
+    const socket = new FakeSocket();
+    render(<App store={createStore(socket)} bannerDelayMs={0} />);
+    await act(() => vi.advanceTimersByTimeAsync(2900));
+    expect(screen.getByText(soon)).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(screen.getByText(late)).toBeTruthy();
+    await act(async () => socket.connectNow());
+    expect(screen.queryByText(late)).toBeNull();
+  });
+
+  it("shows Reconnecting while the server is up but not serving rooms yet", async () => {
+    vi.useFakeTimers();
+    localStorage.setItem("tienlen.session", JSON.stringify({ code: "ABCDE", seatToken: "t" }));
+    const socket = new FakeSocket();
+    socket.answers["room:rejoin"] = { ok: false, code: "SERVER_STARTING" };
+    render(<App store={createStore(socket)} bannerDelayMs={0} />);
+    await act(async () => socket.connectNow());
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(screen.getByText("Reconnecting…")).toBeTruthy();
+    socket.answers["room:rejoin"] = { ok: true, seat: 0 };
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(screen.queryByText("Reconnecting…")).toBeNull();
   });
 });

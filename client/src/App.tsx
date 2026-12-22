@@ -11,6 +11,9 @@ import { Rules } from "./screens/Rules";
 import { Table } from "./screens/Table";
 import { Tutorial } from "./screens/Tutorial";
 
+/** Connecting longer than this usually means that a sleeping host is starting up. */
+const WAKING_AFTER_MS = 3000;
+
 /** True once `flag` has been on for `ms`, so a blip of a reconnect does not flash a banner. */
 function useAfterDelay(flag: boolean, ms: number): boolean {
   const [late, setLate] = useState(false);
@@ -40,7 +43,9 @@ export function App(props: Props) {
 function Screens({ store, bannerDelayMs = 800 }: Props) {
   const { t } = useI18n();
   const state = useStoreState(store);
-  const showBanner = useAfterDelay(!state.connected, bannerDelayMs);
+  const connecting = state.wanted && !state.connected;
+  const showBanner = useAfterDelay(connecting || state.starting || state.kicked, bannerDelayMs);
+  const waking = useAfterDelay(connecting, WAKING_AFTER_MS);
   const { view, session, error, notice } = state;
   const initialCode = new URLSearchParams(location.search).get("room") ?? "";
 
@@ -50,6 +55,9 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
   useEffect(() => {
     document.documentElement.scrollTop = 0;
   }, [page]);
+  useEffect(() => {
+    if (offlinePage) store.cancelEntry();
+  }, [offlinePage, store]);
   const goHome = () => setPage("home");
   const goTutorial = () => setPage("tutorial");
 
@@ -109,7 +117,9 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
     <>
       <ConnectionBanner
         visible={showBanner && !offlinePage}
-        kicked={state.kicked}
+        status={
+          state.kicked ? "kicked" : waking ? "waking" : session ? "reconnecting" : "connecting"
+        }
         onReconnect={store.reconnect}
       />
       <ReconnectedToast visible={state.reconnected && state.connected} />
