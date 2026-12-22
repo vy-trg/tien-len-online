@@ -307,11 +307,12 @@ export function createStore(socket: NetSocket) {
       act("game:play", { cards: cards.map(({ rank, suit }) => ({ rank, suit })) }),
 
     reconnect: open,
-    /** Gives up a create or join that is still waiting for the server. */
+    /** Gives up a create or join that is still waiting for the server, and forgets its error. */
     cancelEntry() {
       if (state.session) return;
       entryId++;
       if (state.wanted && !sending) close();
+      if (state.error) set({ error: null });
     },
     dismissNotice: () => set({ notice: null }),
   };

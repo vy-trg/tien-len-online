@@ -59,6 +59,12 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
     if (offlinePage) store.cancelEntry();
   }, [offlinePage, store]);
   const goHome = () => setPage("home");
+  function leaveInvite() {
+    store.cancelEntry();
+    const url = new URL(location.href);
+    url.searchParams.delete("room");
+    history.replaceState(history.state, "", url);
+  }
   const goTutorial = () => setPage("tutorial");
 
   let screen;
@@ -85,6 +91,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
         error={error}
         notice={notice}
         initialCode={initialCode}
+        onLeaveInvite={leaveInvite}
         onRules={() => setPage("rules")}
         onTutorial={goTutorial}
       />

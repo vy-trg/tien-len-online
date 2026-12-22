@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { createStore } from "./net/store";
 import type { StateView } from "./protocol";
@@ -117,5 +117,37 @@ describe("App", () => {
     socket.answers["room:rejoin"] = { ok: true, seat: 0 };
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(screen.queryByText("Reconnecting…")).toBeNull();
+  });
+
+  describe("from an invite link", () => {
+    beforeEach(() => history.replaceState(null, "", "/?room=ABCDE&x=1"));
+    afterEach(() => history.replaceState(null, "", "/"));
+    const button = (name: string) => screen.getByRole("button", { name });
+    const typeName = () =>
+      fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "An" } });
+
+    it("after a failed join, Create my own room clears the error and ?room", async () => {
+      const { socket } = setup();
+      socket.answers["room:join"] = { ok: false, code: "ROOM_FULL" };
+      typeName();
+      fireEvent.click(button("Join Room"));
+      await waitFor(() => expect(screen.getByText("This room is full.")).toBeTruthy());
+      expect(screen.getByText("You're invited to room ABCDE")).toBeTruthy();
+
+      fireEvent.click(button("Create my own room instead"));
+      expect(location.search).toBe("?x=1");
+      expect(screen.queryByText("This room is full.")).toBeNull();
+      expect(button("Create Room")).toBeTruthy();
+    });
+
+    it("Create my own room gives up a join that is still connecting", async () => {
+      const socket = new FakeSocket();
+      render(<App store={createStore(socket)} bannerDelayMs={0} />);
+      typeName();
+      fireEvent.click(button("Join Room"));
+      fireEvent.click(button("Create my own room instead"));
+      await act(async () => socket.connectNow());
+      expect(socket.eventsOf("room:join")).toHaveLength(0);
+    });
   });
 });
