@@ -11,11 +11,13 @@ interface Props {
   selected: ReadonlySet<number>;
   playable: ReadonlySet<number> | null;
   requiredCard: Card | null;
+  /** Cards to point out as a suggestion. */
+  hinted?: readonly Card[];
   onToggle(card: Card): void;
 }
 
 /** One row of cards. Tap toggles a card; swiping toggles every card the finger passes, once. */
-export function Hand({ hand, selected, playable, requiredCard, onToggle }: Props) {
+export function Hand({ hand, selected, playable, requiredCard, hinted, onToggle }: Props) {
   const { t } = useI18n();
   const [ref, width] = useWidth();
   const [touched, setTouched] = useState<number | null>(null);
@@ -99,6 +101,7 @@ export function Hand({ hand, selected, playable, requiredCard, onToggle }: Props
           selected={selected.has(cardValue(card))}
           playable={playable?.has(cardValue(card)) ?? false}
           required={requiredCard !== null && cardValue(requiredCard) === cardValue(card)}
+          hinted={hinted?.some((c) => cardValue(c) === cardValue(card)) ?? false}
           touched={i === touched}
           onClick={(e) => onClick(e, card)}
         />

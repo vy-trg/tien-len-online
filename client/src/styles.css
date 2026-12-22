@@ -749,6 +749,19 @@ input[aria-invalid="true"] {
   outline-offset: 1px;
 }
 
+.hand-card[data-hinted] {
+  transform: translateY(-8px);
+}
+
+.hand-card[data-hinted][aria-pressed="true"] {
+  transform: translateY(-14px);
+}
+
+.hand-card[data-hinted] img {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
 .hand-card:focus-visible {
   z-index: 2;
 }
@@ -776,6 +789,99 @@ input[aria-invalid="true"] {
 .lobby .reason[data-empty],
 .results .reason[data-empty] {
   display: none;
+}
+
+/* ---------- rules ---------- */
+
+.rules {
+  gap: 1.75rem;
+}
+
+.rules section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.rules h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.rules h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.rules-combo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+
+.example {
+  margin: 0.35rem 0 0;
+}
+
+.example-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.example-cards {
+  display: flex;
+}
+
+.example figcaption {
+  margin-top: 0.35rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* ---------- tutorial ---------- */
+
+.lesson-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dots {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.dots i {
+  width: 0.6rem;
+  height: 0.6rem;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+
+.dots i[data-on] {
+  background: var(--ink);
+}
+
+.dots span {
+  margin-left: 0.25rem;
+  font-weight: 650;
+}
+
+.lesson-head h1 {
+  font-size: 1.25rem;
+}
+
+/* Room for the longest task, so the table does not jump between steps. */
+.lesson-head p {
+  min-height: 4.2em;
+}
+
+.lesson-head p[data-praise] {
+  font-weight: 650;
 }
 
 /* ---------- connection banner ---------- */

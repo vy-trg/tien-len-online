@@ -13,9 +13,19 @@ interface Props {
   error: string | null;
   notice: "SESSION_EXPIRED" | null;
   initialCode?: string;
+  onRules(): void;
+  onTutorial(): void;
 }
 
-export function Home({ create, join, error, notice, initialCode = "" }: Props) {
+export function Home({
+  create,
+  join,
+  error,
+  notice,
+  initialCode = "",
+  onRules,
+  onTutorial,
+}: Props) {
   const { t } = useI18n();
   const [name, setName] = useState(() => readStorage(NAME_KEY) ?? "");
   const [code, setCode] = useState(() => cleanCode(initialCode));
@@ -95,6 +105,15 @@ export function Home({ create, join, error, notice, initialCode = "" }: Props) {
           {t("home.join")}
         </button>
       </section>
+
+      <div className="row">
+        <button type="button" className="btn" onClick={onRules}>
+          {t("home.howToPlay")}
+        </button>
+        <button type="button" className="btn" onClick={onTutorial}>
+          {t("home.tutorial")}
+        </button>
+      </div>
 
       <ErrorLine code={error} />
       <p className="fine-print">{t("home.noMoney")}</p>

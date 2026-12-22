@@ -13,6 +13,8 @@ interface HandCardProps {
   playable: boolean;
   /** The card the first play must include. */
   required: boolean;
+  /** Part of the play a hint suggests. */
+  hinted: boolean;
   /** Under the finger right now. */
   touched: boolean;
   onClick(event: MouseEvent): void;
@@ -24,6 +26,7 @@ export function HandCard({
   selected,
   playable,
   required,
+  hinted,
   touched,
   onClick,
 }: HandCardProps) {
@@ -38,6 +41,7 @@ export function HandCard({
       aria-pressed={selected}
       data-playable={playable || undefined}
       data-required={required || undefined}
+      data-hinted={hinted || undefined}
       data-touched={touched || undefined}
       onClick={onClick}
     >

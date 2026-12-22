@@ -5,8 +5,11 @@ import type { Store } from "./net/store";
 import { useStoreState } from "./net/useStore";
 import { Home } from "./screens/Home";
 import { Lobby } from "./screens/Lobby";
+import { Practice } from "./screens/Practice";
 import { Results } from "./screens/Results";
+import { Rules } from "./screens/Rules";
 import { Table } from "./screens/Table";
+import { Tutorial } from "./screens/Tutorial";
 
 /** True once `flag` has been on for `ms`, so a blip of a reconnect does not flash a banner. */
 function useAfterDelay(flag: boolean, ms: number): boolean {
@@ -41,8 +44,26 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
   const { view, session, error, notice } = state;
   const initialCode = new URLSearchParams(location.search).get("room") ?? "";
 
+  const [page, setPage] = useState<"home" | "rules" | "tutorial" | "practice">("home");
+  // Rules, tutorial and practice need no server, so a lost connection does not matter there.
+  const offlinePage = !view && !session && page !== "home";
+  useEffect(() => {
+    document.documentElement.scrollTop = 0;
+  }, [page]);
+  const goHome = () => setPage("home");
+  const goTutorial = () => setPage("tutorial");
+
   let screen;
-  if (!view) {
+  if (offlinePage) {
+    screen =
+      page === "rules" ? (
+        <Rules onHome={goHome} onTutorial={goTutorial} />
+      ) : page === "tutorial" ? (
+        <Tutorial onHome={goHome} onPractice={() => setPage("practice")} />
+      ) : (
+        <Practice onHome={goHome} />
+      );
+  } else if (!view) {
     screen = session ? (
       <main className="screen">
         <p className="hint" role="status">
@@ -56,6 +77,8 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
         error={error}
         notice={notice}
         initialCode={initialCode}
+        onRules={() => setPage("rules")}
+        onTutorial={goTutorial}
       />
     );
   } else if (view.phase === "lobby") {
@@ -84,7 +107,11 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
 
   return (
     <>
-      <ConnectionBanner visible={showBanner} kicked={state.kicked} onReconnect={store.reconnect} />
+      <ConnectionBanner
+        visible={showBanner && !offlinePage}
+        kicked={state.kicked}
+        onReconnect={store.reconnect}
+      />
       {screen}
     </>
   );

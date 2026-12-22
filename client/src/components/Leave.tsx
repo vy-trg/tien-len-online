@@ -4,7 +4,7 @@ import type { MessageKey } from "../i18n";
 import type { StateView } from "../protocol";
 import { Dialog } from "./Dialog";
 
-export type LeaveCase = "lobby" | "results" | "closes" | "playing";
+export type LeaveCase = "lobby" | "results" | "closes" | "playing" | "practice";
 
 /** What leaving means now. The server closes a room once no human is left in it. */
 export function leaveCase(view: StateView): LeaveCase {
@@ -20,7 +20,11 @@ export function useLeaveDialog(kind: LeaveCase, onLeave?: () => void) {
   const close = () => setOpener(null);
 
   const dialog = opener && (
-    <Dialog title={t("leave.title")} returnTo={opener} onClose={close}>
+    <Dialog
+      title={t(kind === "practice" ? "leave.practiceTitle" : "leave.title")}
+      returnTo={opener}
+      onClose={close}
+    >
       <p>{t(`leave.${kind}` as MessageKey)}</p>
       <div className="row">
         {kind === "playing" ? (
@@ -40,7 +44,7 @@ export function useLeaveDialog(kind: LeaveCase, onLeave?: () => void) {
                 onLeave?.();
               }}
             >
-              {t("leave.leave")}
+              {t(kind === "practice" ? "leave.practiceLeave" : "leave.leave")}
             </button>
           </>
         )}

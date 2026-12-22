@@ -22,7 +22,7 @@ export const rankText = (rank: number): string => RANK_LETTER[rank] ?? String(ra
 /** U+FE0E asks for the plain glyph; without it iOS draws hearts and the others as emoji. */
 export const suitSymbol = (suit: number): string => `${"♠♣♦♥"[suit]}\uFE0E`;
 
-const shortCard = (card: Card): string => rankText(card.rank) + suitSymbol(card.suit);
+export const shortCard = (card: Card): string => rankText(card.rank) + suitSymbol(card.suit);
 
 /** Where the card art lives, e.g. /cards/10H.svg (see scripts/fetch-cards.ts). */
 export const cardFile = (card: Card): string =>
@@ -108,7 +108,7 @@ export function reconcileSelection(
   return new Set([...selected].filter((v) => inHand.has(v)));
 }
 
-type Translate = (key: MessageKey, params?: Params) => string;
+export type Translate = (key: MessageKey, params?: Params) => string;
 
 /** Straights and double straights are named by their lowest and highest rank. */
 function comboParams(combo: ValidCombo): Params {
