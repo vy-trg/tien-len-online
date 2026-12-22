@@ -50,6 +50,16 @@ export function ConnectionBanner({
   );
 }
 
+export function ReconnectedToast({ visible }: { visible: boolean }) {
+  const { t } = useI18n();
+  if (!visible) return null;
+  return (
+    <div className="toast" role="status">
+      {t("toast.reconnected")}
+    </div>
+  );
+}
+
 export function Badge({ children, tone }: { children: string; tone?: "warn" | "accent" }) {
   return <span className={`badge${tone ? ` badge-${tone}` : ""}`}>{children}</span>;
 }

@@ -3,6 +3,7 @@
   "banner.reconnecting": "Đang kết nối lại…",
   "banner.kicked": "Chỗ ngồi này đang mở ở tab hoặc cửa sổ khác.",
   "banner.reconnect": "Kết nối lại ở đây",
+  "toast.reconnected": "Đã kết nối lại",
   "notice.sessionExpired": "Phòng trước đó không còn nữa.",
   "home.tagline": "Tiến lên miền Nam chơi cùng bạn bè",
   "home.nameLabel": "Tên của bạn",

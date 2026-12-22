@@ -62,6 +62,7 @@ describe("App", () => {
 
     act(() => socket.connectNow());
     await waitFor(() => expect(screen.queryByText("Reconnecting…")).toBeNull());
+    await waitFor(() => expect(screen.getByText("Reconnected")).toBeTruthy());
     expect(socket.eventsOf("room:rejoin")[0]?.payload).toEqual({ code: "ABCDE", seatToken: "t" });
   });
 

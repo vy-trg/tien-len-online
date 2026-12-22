@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ConnectionBanner } from "./components/Common";
+import { ConnectionBanner, ReconnectedToast } from "./components/Common";
 import { I18nProvider, useI18n } from "./i18nContext";
 import type { Store } from "./net/store";
 import { useStoreState } from "./net/useStore";
@@ -112,6 +112,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
         kicked={state.kicked}
         onReconnect={store.reconnect}
       />
+      <ReconnectedToast visible={state.reconnected && state.connected} />
       {screen}
     </>
   );

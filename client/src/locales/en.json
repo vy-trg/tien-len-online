@@ -3,6 +3,7 @@
   "banner.reconnecting": "Reconnecting…",
   "banner.kicked": "This seat is open in another tab or window.",
   "banner.reconnect": "Reconnect here",
+  "toast.reconnected": "Reconnected",
   "notice.sessionExpired": "Your previous room is no longer available.",
   "home.tagline": "Southern Tiến Lên with friends",
   "home.nameLabel": "Your name",

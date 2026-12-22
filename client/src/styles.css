@@ -901,6 +901,23 @@ input[aria-invalid="true"] {
   text-align: center;
 }
 
+/* ---------- reconnected toast ---------- */
+
+.toast {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+  left: 50%;
+  z-index: 10;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius);
+  background: var(--felt-deep);
+  color: var(--felt-ink);
+  font-weight: 650;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

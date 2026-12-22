@@ -197,6 +197,65 @@ describe("reconnect", () => {
   });
 });
 
+describe("reconnected notice", () => {
+  const flush = () => vi.advanceTimersByTimeAsync(0);
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sessionStorage.clear();
+    localStorage.setItem("tienlen.session", JSON.stringify(SESSION));
+  });
+
+  it("is not shown on the first load of a fresh visit", async () => {
+    const store = createStore(socket);
+    socket.connectNow();
+    await flush();
+    expect(store.getState().reconnected).toBe(false);
+  });
+
+  it("is shown for a short time after a dropped connection is back", async () => {
+    const store = createStore(socket);
+    socket.connectNow();
+    await flush();
+    socket.fire("state", view());
+    socket.dropNow();
+    expect(store.getState().reconnected).toBe(false);
+    socket.connectNow();
+    await flush();
+    expect(store.getState().reconnected).toBe(true);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(store.getState().reconnected).toBe(false);
+  });
+
+  it.each([
+    ["playing", true],
+    ["lobby", false],
+    ["finished", false],
+  ] as const)("after a page reload in phase %s: %s", async (phase, shown) => {
+    createStore(socket);
+    socket.connectNow();
+    socket.fire("state", view({ phase }));
+
+    const reloaded = new FakeSocket();
+    const store = createStore(reloaded);
+    reloaded.connectNow();
+    await flush();
+    expect(store.getState().reconnected).toBe(shown);
+  });
+
+  it("is not shown when the rejoin fails", async () => {
+    const store = createStore(socket);
+    socket.connectNow();
+    await flush();
+    socket.fire("state", view({ phase: "playing" }));
+    socket.answers["room:rejoin"] = { ok: false, code: "ROOM_NOT_FOUND" };
+    socket.dropNow();
+    socket.connectNow();
+    await flush();
+    expect(store.getState().reconnected).toBe(false);
+    expect(store.getState().session).toBeNull();
+  });
+});
+
 describe("leave", () => {
   it("clears the session and the view once the server agrees", async () => {
     localStorage.setItem("tienlen.session", JSON.stringify(SESSION));
