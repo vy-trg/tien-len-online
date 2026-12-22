@@ -55,6 +55,8 @@ describe("Home", () => {
     join: vi.fn(async () => true),
     error: null,
     notice: null,
+    onRules: vi.fn(),
+    onTutorial: vi.fn(),
   });
 
   it("shows the no-money note in both languages", () => {

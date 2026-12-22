@@ -1,4 +1,4 @@
-import { cardValue, type Card } from "@tien-len/rules";
+import { cardValue, classify, isChop, type Card } from "@tien-len/rules";
 import { useState, type CSSProperties } from "react";
 import { CardBack, TableCard } from "../components/Cards";
 import { Badge, BotBadge, ErrorLine } from "../components/Common";
@@ -27,12 +27,16 @@ interface Props {
   error: string | null;
   play(cards: Card[]): Promise<boolean>;
   pass(): void;
+  /** Practice games only: Home asks, then leaves, and a Hint button shows one legal play. */
+  practice?: { onHome(): void; hint(): Card[] | null };
 }
 
-export function Table({ view, error, play, pass }: Props) {
+export function Table({ view, error, play, pass, practice }: Props) {
   const { t } = useI18n();
-  const leaving = useLeaveDialog("playing");
+  const leaving = useLeaveDialog(practice ? "practice" : "playing", practice?.onHome);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  /** The hinted play; null when none was asked for, empty when only passing is left. */
+  const [hint, setHint] = useState<Card[] | null>(null);
 
   const hand = sortHand(view.hand);
   const chosen = reconcileSelection(selected, hand);
@@ -56,7 +60,20 @@ export function Table({ view, error, play, pass }: Props) {
   }
 
   async function submitPlay() {
+    setHint(null);
     if (await play(selectedCards)) setSelected(new Set());
+  }
+
+  function submitPass() {
+    setHint(null);
+    pass();
+  }
+
+  function hintText(cards: readonly Card[]): string {
+    const combo = classify(cards);
+    if (combo.type === "invalid") return t("practice.hintPass");
+    const chop = isChop(table, view.table?.chop ?? false, combo);
+    return t("practice.hintPlay", { combo: comboLabel(t, combo, chop) });
   }
 
   const turnText =
@@ -69,11 +86,7 @@ export function Table({ view, error, play, pass }: Props) {
   return (
     <main className="screen table-screen">
       <TopBar onHome={leaving.open} />
-      <ul className="opponents">
-        {opponentsLeftToRight(view.players, view.seat).map((p) => (
-          <Opponent key={p.seat} player={p} view={view} />
-        ))}
-      </ul>
+      <Opponents view={view} />
 
       <section className="felt" aria-label={t("app.name")}>
         <p className="turn" role="status" data-mine={myTurn || undefined}>
@@ -105,7 +118,9 @@ export function Table({ view, error, play, pass }: Props) {
             t("table.finished", { place: t(`results.place.${place}` as MessageKey) })
           ) : (
             <>
-              {selectionHint(t, view, selectedCards)}
+              {hint && selectedCards.length === 0
+                ? hintText(hint)
+                : selectionHint(t, view, selectedCards)}
               {iPassed && ` · ${t("badge.passed")}`}
             </>
           )}
@@ -116,12 +131,31 @@ export function Table({ view, error, play, pass }: Props) {
           selected={chosen}
           playable={playable}
           requiredCard={view.requiredCard}
+          hinted={hint ?? undefined}
           onToggle={toggle}
         />
 
         {place === 0 && (
           <div className="buttons">
-            <button type="button" className="btn big" disabled={!myTurn || iPassed} onClick={pass}>
+            {practice && (
+              <button
+                type="button"
+                className="btn big"
+                disabled={!myTurn}
+                onClick={() => {
+                  setSelected(new Set());
+                  setHint(practice.hint() ?? []);
+                }}
+              >
+                {t("practice.hint")}
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn big"
+              disabled={!myTurn || iPassed}
+              onClick={submitPass}
+            >
               {t("action.pass")}
             </button>
             <button
@@ -141,7 +175,7 @@ export function Table({ view, error, play, pass }: Props) {
   );
 }
 
-function PlayedCards({ cards }: { cards: readonly Card[] }) {
+export function PlayedCards({ cards }: { cards: readonly Card[] }) {
   const [ref, width] = useWidth();
   const cardWidth = cardWidths(width).table;
   return (
@@ -150,6 +184,16 @@ function PlayedCards({ cards }: { cards: readonly Card[] }) {
         <TableCard key={cardValue(card)} card={card} offset={offset} />
       ))}
     </div>
+  );
+}
+
+export function Opponents({ view }: { view: StateView }) {
+  return (
+    <ul className="opponents">
+      {opponentsLeftToRight(view.players, view.seat).map((p) => (
+        <Opponent key={p.seat} player={p} view={view} />
+      ))}
+    </ul>
   );
 }
 
