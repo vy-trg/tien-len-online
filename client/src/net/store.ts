@@ -7,6 +7,8 @@ export interface NetSocket {
   connected: boolean;
   on(event: string, listener: (...args: never[]) => void): unknown;
   connect(): unknown;
+  /** Closes the connection, or stops trying to get one. */
+  disconnect(): unknown;
   timeout(ms: number): {
     emit(
       event: string,
@@ -29,6 +31,10 @@ export interface Session {
 
 export interface ClientState {
   connected: boolean;
+  /** Whether the socket should be open. On Home and the offline pages it is not. */
+  wanted: boolean;
+  /** The server is up but does not serve rooms yet (a restart or a handover). */
+  starting: boolean;
   /** The server closed this socket because the seat was opened elsewhere; wait for the player. */
   kicked: boolean;
   view: StateView | null;
@@ -45,7 +51,11 @@ const SESSION_KEY = "tienlen.session";
 const IN_GAME_KEY = "tienlen.inGame";
 const RECONNECTED_MS = 3000;
 const ACK_TIMEOUT_MS = 5000;
-const REJOIN_RETRY_MS = 2000;
+const RETRY_MS = 2000;
+/** How long Create and Join wait for the server. A sleeping free host needs about a minute. */
+const CONNECT_LIMIT_MS = 2 * 60_000;
+/** A tab hidden this long lets go of its socket, whose heartbeats would keep the host awake. */
+const HIDDEN_LIMIT_MS = 10 * 60_000;
 const REJOIN_TRIES = 3;
 
 function loadSession(): Session | null {
@@ -66,6 +76,8 @@ function loadSession(): Session | null {
 export function createStore(socket: NetSocket) {
   let state: ClientState = {
     connected: socket.connected,
+    wanted: false,
+    starting: false,
     kicked: false,
     view: null,
     session: loadSession(),
@@ -75,6 +87,15 @@ export function createStore(socket: NetSocket) {
   };
   let connectionLost = readSession(IN_GAME_KEY) === "1";
   let reconnectedTimer: ReturnType<typeof setTimeout> | undefined;
+  let rejoinTimer: ReturnType<typeof setTimeout> | undefined;
+  let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The socket was closed because the tab was hidden; open it when the tab is back. */
+  let asleep = false;
+  /** Number of the newest rejoin and of the newest create or join; older ones are ignored. */
+  let rejoinId = 0;
+  let entryId = 0;
+  let sending = false;
+  const waiters: ((connected: boolean) => void)[] = [];
   const listeners = new Set<() => void>();
 
   function set(patch: Partial<ClientState>) {
@@ -92,6 +113,30 @@ export function createStore(socket: NetSocket) {
     });
   }
 
+  function open() {
+    set({ wanted: true, kicked: false });
+    if (!socket.connected) socket.connect();
+  }
+
+  function close() {
+    clearTimeout(rejoinTimer);
+    rejoinId++;
+    socket.disconnect();
+    set({ wanted: false, starting: false, connected: false });
+  }
+
+  /** Resolves true once connected, or false after `ms`. */
+  function connection(ms: number): Promise<boolean> {
+    if (socket.connected) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(false), ms);
+      waiters.push((connected) => {
+        clearTimeout(timer);
+        resolve(connected);
+      });
+    });
+  }
+
   function saveSession(session: Session) {
     writeStorage(SESSION_KEY, JSON.stringify(session));
     set({ session });
@@ -102,14 +147,56 @@ export function createStore(socket: NetSocket) {
     writeSession(IN_GAME_KEY, "");
     connectionLost = false;
     set({ session: null, view: null, ...patch });
+    close();
   }
 
   /** Runs one player action: clears the old error first, shows the new one if it fails. */
   async function act(event: string, payload?: unknown): Promise<Ack> {
     set({ error: null, notice: null });
     const ack = await request(event, payload);
-    if (!ack.ok) set({ error: ack.code ?? "UNKNOWN" });
+    // The server is handing over: it drops this connection next, and the rejoin does the rest.
+    if (ack.code === "SERVER_STARTING") set({ starting: true });
+    else if (!ack.ok) set({ error: ack.code ?? "UNKNOWN" });
     return ack;
+  }
+
+  /**
+   * Create or join: opens the socket and waits until the server is ready. On failure the socket is
+   * closed again. Trying again after SERVER_STARTING is safe: the server did nothing.
+   */
+  async function enter(event: string, payload: unknown): Promise<Ack> {
+    const cancelled: Ack = { ok: false };
+    if (sending) return cancelled;
+    const id = ++entryId;
+    const failed = (ack: Ack) => {
+      close();
+      set({ error: ack.code ?? "UNKNOWN" });
+      return ack;
+    };
+    set({ error: null, notice: null });
+    const giveUpAt = Date.now() + CONNECT_LIMIT_MS;
+    for (;;) {
+      open();
+      const connected = await connection(giveUpAt - Date.now());
+      if (id !== entryId) return cancelled;
+      if (!connected) return failed({ ok: false, code: "NETWORK" });
+
+      sending = true;
+      const ack = await request(event, payload);
+      sending = false;
+      if (ack.ok) {
+        set({ starting: false });
+        return ack;
+      }
+      if (id !== entryId) {
+        close();
+        return cancelled;
+      }
+      if (ack.code !== "SERVER_STARTING" || Date.now() >= giveUpAt) return failed(ack);
+      set({ starting: true });
+      await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+      if (id !== entryId) return cancelled;
+    }
   }
 
   function showReconnected() {
@@ -122,7 +209,17 @@ export function createStore(socket: NetSocket) {
   function rejoin(attempt = 1) {
     const session = state.session;
     if (!session) return;
+    clearTimeout(rejoinTimer);
+    const id = ++rejoinId;
     void request("room:rejoin", session).then((ack) => {
+      if (id !== rejoinId) return;
+      // Not a verdict on the seat, so keep the token and ask until the server is ready.
+      if (ack.code === "SERVER_STARTING") {
+        set({ starting: true });
+        rejoinTimer = setTimeout(() => state.connected && rejoin(), RETRY_MS);
+        return;
+      }
+      set({ starting: false });
       if (ack.ok) {
         if (connectionLost) showReconnected();
         return;
@@ -131,9 +228,9 @@ export function createStore(socket: NetSocket) {
         return dropSession({ notice: "SESSION_EXPIRED" });
       }
       if (ack.code === "NETWORK" && attempt < REJOIN_TRIES) {
-        setTimeout(
+        rejoinTimer = setTimeout(
           () => state.connected && state.view === null && rejoin(attempt + 1),
-          REJOIN_RETRY_MS,
+          RETRY_MS,
         );
       } else {
         set({ error: ack.code ?? "UNKNOWN" });
@@ -141,21 +238,43 @@ export function createStore(socket: NetSocket) {
     });
   }
 
+  function onVisibilityChange() {
+    clearTimeout(hiddenTimer);
+    if (document.visibilityState === "hidden") {
+      hiddenTimer = setTimeout(() => {
+        if (!state.session || !state.wanted) return;
+        asleep = true;
+        close();
+      }, HIDDEN_LIMIT_MS);
+    } else if (asleep) {
+      asleep = false;
+      if (state.session) open();
+    }
+  }
+
   socket.on("connect", () => {
     set({ connected: true, kicked: false });
+    for (const resolve of waiters.splice(0)) resolve(true);
     rejoin();
   });
   socket.on("disconnect", (reason: string) => {
     if (state.view) connectionLost = true;
     // After "io server disconnect" socket.io does not retry by itself, and we must not either:
     // two tabs holding the same seat would kick each other forever.
-    set({ connected: false, kicked: reason === "io server disconnect" });
+    const kicked = reason === "io server disconnect";
+    set({ connected: false, kicked, wanted: state.wanted && !kicked });
   });
+  // Nobody played for too long. The room is gone, so there is nothing to reconnect to.
+  socket.on("room:closed", () => dropSession({ notice: "SESSION_EXPIRED" }));
   socket.on("state", (view: StateView) => {
     writeSession(IN_GAME_KEY, view.phase === "playing" ? "1" : "");
     const samePhase = state.view?.phase === view.phase;
     set({ view, error: samePhase ? state.error : null });
   });
+
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  onVisibilityChange(); // the page may have been opened in a background tab
+  if (state.session) open();
 
   return {
     getState: () => state,
@@ -165,13 +284,13 @@ export function createStore(socket: NetSocket) {
     },
 
     async create(name: string) {
-      const ack = await act("room:create", { name });
+      const ack = await enter("room:create", { name });
       if (ack.ok) saveSession({ code: String(ack.code), seatToken: String(ack.seatToken) });
       return ack.ok;
     },
     async join(code: string, name: string) {
       const normalized = code.trim().toUpperCase();
-      const ack = await act("room:join", { code: normalized, name });
+      const ack = await enter("room:join", { code: normalized, name });
       if (ack.ok) saveSession({ code: normalized, seatToken: String(ack.seatToken) });
       return ack.ok;
     },
@@ -187,9 +306,12 @@ export function createStore(socket: NetSocket) {
     play: (cards: readonly Card[]) =>
       act("game:play", { cards: cards.map(({ rank, suit }) => ({ rank, suit })) }),
 
-    reconnect() {
-      set({ kicked: false });
-      socket.connect();
+    reconnect: open,
+    /** Gives up a create or join that is still waiting for the server. */
+    cancelEntry() {
+      if (state.session) return;
+      entryId++;
+      if (state.wanted && !sending) close();
     },
     dismissNotice: () => set({ notice: null }),
   };

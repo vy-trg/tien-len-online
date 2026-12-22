@@ -1,5 +1,7 @@
 {
   "app.name": "Tiến Lên",
+  "banner.connecting": "Connecting…",
+  "banner.waking": "Waking up the server, this can take a minute",
   "banner.reconnecting": "Reconnecting…",
   "banner.kicked": "This seat is open in another tab or window.",
   "banner.reconnect": "Reconnect here",
@@ -104,6 +106,7 @@
   "error.INVALID_TOKEN": "Your seat can't be restored.",
   "error.CONFLICT": "The game changed at the same moment. Try again.",
   "error.DB_ERROR": "Server problem. Try again in a moment.",
+  "error.SERVER_STARTING": "The server is starting. Try again in a moment.",
   "error.NETWORK": "No answer from the server. Check your connection.",
   "error.UNKNOWN": "Something went wrong.",
   "lang.label": "Language / Ngôn ngữ",

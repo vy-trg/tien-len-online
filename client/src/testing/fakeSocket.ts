@@ -5,6 +5,7 @@ export type Ack = { ok: boolean; code?: string; [key: string]: unknown };
 export class FakeSocket implements NetSocket {
   connected = false;
   connectCalls = 0;
+  disconnectCalls = 0;
   emitted: { event: string; payload: unknown }[] = [];
   /** Per event: what the server answers, or "timeout" for no answer. */
   answers: Record<string, Ack | "timeout" | ((payload: unknown) => Ack)> = {};
@@ -16,6 +17,12 @@ export class FakeSocket implements NetSocket {
   }
   connect() {
     this.connectCalls++;
+    return this;
+  }
+  /** Like socket.io: stops reconnecting, and only a live connection fires "disconnect". */
+  disconnect() {
+    this.disconnectCalls++;
+    if (this.connected) this.dropNow("io client disconnect");
     return this;
   }
   timeout() {

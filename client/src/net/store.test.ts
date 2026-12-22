@@ -58,7 +58,9 @@ describe("create and join", () => {
     expect(store.getState().error).toBe("ROOM_NOT_FOUND");
     expect(store.getState().session).toBeNull();
     socket.answers["room:join"] = { ok: true, seat: 1, seatToken: "t" };
-    await store.join("ABCDE", "Bo");
+    const joined = store.join("ABCDE", "Bo");
+    socket.connectNow(); // the failed join closed the socket
+    await joined;
     expect(store.getState().error).toBeNull();
   });
 
@@ -278,6 +280,265 @@ describe("leave", () => {
     expect(store.getState().session).toEqual(SESSION);
     expect(store.getState().view).not.toBeNull();
     expect(store.getState().error).toBe("GAME_IN_PROGRESS");
+  });
+});
+
+const saveSession = () => localStorage.setItem("tienlen.session", JSON.stringify(SESSION));
+const savedSession = () => JSON.parse(localStorage.getItem("tienlen.session") ?? "null") as unknown;
+const flush = () => vi.advanceTimersByTimeAsync(0);
+const MINUTE = 60_000;
+
+describe("SERVER_STARTING", () => {
+  beforeEach(() => vi.useFakeTimers());
+
+  it("keeps the seat token and retries the rejoin for as long as it takes, even mid-game", async () => {
+    saveSession();
+    const store = createStore(socket);
+    socket.connectNow();
+    await flush();
+    socket.fire("state", view({ phase: "playing" }));
+    socket.answers["room:rejoin"] = { ok: false, code: "SERVER_STARTING" };
+    socket.dropNow();
+    socket.connectNow();
+    await vi.advanceTimersByTimeAsync(3 * MINUTE);
+
+    expect(savedSession()).toEqual(SESSION);
+    expect(store.getState()).toMatchObject({ session: SESSION, starting: true, error: null });
+    expect(store.getState().view).not.toBeNull();
+    expect(socket.eventsOf("room:rejoin").length).toBeGreaterThan(80);
+
+    socket.answers["room:rejoin"] = { ok: true, seat: 0 };
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(store.getState()).toMatchObject({ starting: false, reconnected: true });
+    const done = socket.eventsOf("room:rejoin").length;
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(socket.eventsOf("room:rejoin")).toHaveLength(done);
+  });
+
+  it("does not run two retry loops after another drop", async () => {
+    saveSession();
+    socket.answers["room:rejoin"] = { ok: false, code: "SERVER_STARTING" };
+    createStore(socket);
+    socket.connectNow();
+    await flush();
+    socket.dropNow();
+    socket.connectNow();
+    await flush();
+    socket.emitted = [];
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(socket.eventsOf("room:rejoin")).toHaveLength(1);
+  });
+
+  it("an action during a handover is not an error, and the seat stays", async () => {
+    saveSession();
+    const store = createStore(socket);
+    socket.connectNow();
+    await flush();
+    socket.fire("state", view({ phase: "playing" }));
+    socket.answers["game:pass"] = { ok: false, code: "SERVER_STARTING" };
+    await store.pass();
+    expect(store.getState()).toMatchObject({ starting: true, error: null, session: SESSION });
+  });
+
+  it("create waits for the server and then goes through once", async () => {
+    socket.answers["room:create"] = { ok: false, code: "SERVER_STARTING" };
+    const store = createStore(socket);
+    const created = store.create("An");
+    socket.connectNow();
+    await vi.advanceTimersByTimeAsync(5000);
+    socket.answers["room:create"] = { ok: true, code: "ABCDE", seat: 0, seatToken: "tok" };
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await created).toBe(true);
+    expect(store.getState()).toMatchObject({ session: SESSION, starting: false, error: null });
+  });
+});
+
+describe("opening the socket only when needed", () => {
+  beforeEach(() => vi.useFakeTimers());
+
+  it("does not connect without a saved session, and connects with one", () => {
+    createStore(socket);
+    expect(socket.connectCalls).toBe(0);
+    saveSession();
+    createStore(socket);
+    expect(socket.connectCalls).toBe(1);
+  });
+
+  it.each([
+    ["create", "room:create"],
+    ["join", "room:join"],
+  ] as const)("%s connects first, then sends", async (method, event) => {
+    socket.answers[event] = { ok: true, code: "ABCDE", seat: 0, seatToken: "tok" };
+    const store = createStore(socket);
+    const done = method === "create" ? store.create("An") : store.join("ABCDE", "An");
+    await flush();
+    expect(socket.connectCalls).toBe(1);
+    expect(socket.eventsOf(event)).toHaveLength(0);
+    // A cold start takes longer than any answer may.
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    socket.connectNow();
+    expect(await done).toBe(true);
+    expect(socket.eventsOf(event)).toHaveLength(1);
+    expect(socket.connected).toBe(true);
+  });
+
+  it("a second tap while connecting replaces the first", async () => {
+    socket.answers["room:create"] = { ok: true, code: "ABCDE", seat: 0, seatToken: "tok" };
+    const store = createStore(socket);
+    void store.create("An");
+    void store.create("Anh");
+    socket.connectNow();
+    await flush();
+    expect(socket.eventsOf("room:create").map((e) => e.payload)).toEqual([{ name: "Anh" }]);
+  });
+
+  it("closes the socket again when joining fails", async () => {
+    socket.answers["room:join"] = { ok: false, code: "ROOM_NOT_FOUND" };
+    const store = createStore(socket);
+    const joined = store.join("ZZZZZ", "An");
+    socket.connectNow();
+    expect(await joined).toBe(false);
+    expect(socket.connected).toBe(false);
+    expect(store.getState()).toMatchObject({ wanted: false, error: "ROOM_NOT_FOUND" });
+  });
+
+  it("gives up after 2 minutes without a connection", async () => {
+    const store = createStore(socket);
+    const created = store.create("An");
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    expect(await created).toBe(false);
+    expect(socket.disconnectCalls).toBe(1);
+    expect(store.getState()).toMatchObject({ wanted: false, error: "NETWORK" });
+  });
+
+  it("closes the socket after leaving the room", async () => {
+    saveSession();
+    const store = createStore(socket);
+    socket.connectNow();
+    socket.fire("state", view());
+    await store.leave();
+    expect(socket.connected).toBe(false);
+    expect(store.getState().wanted).toBe(false);
+  });
+});
+
+describe("a hidden tab", () => {
+  const show = (visibility: "hidden" | "visible") => {
+    Object.defineProperty(document, "visibilityState", { value: visibility, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    show("visible");
+    Reflect.deleteProperty(document, "visibilityState");
+  });
+
+  async function inRoom() {
+    saveSession();
+    const store = createStore(socket);
+    socket.connectNow();
+    await flush();
+    socket.fire("state", view({ phase: "playing" }));
+    return store;
+  }
+
+  it("closes the socket after 10 minutes and rejoins when it is visible again", async () => {
+    const store = await inRoom();
+    show("hidden");
+    await vi.advanceTimersByTimeAsync(10 * MINUTE - 1);
+    expect(socket.connected).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(socket.connected).toBe(false);
+    expect(savedSession()).toEqual(SESSION);
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    expect(socket.connectCalls).toBe(1);
+
+    show("visible");
+    expect(socket.connectCalls).toBe(2);
+    socket.connectNow();
+    await flush();
+    expect(socket.eventsOf("room:rejoin")).toHaveLength(2);
+    expect(store.getState()).toMatchObject({ session: SESSION, reconnected: true });
+  });
+
+  it("keeps the socket when the tab is back within 10 minutes", async () => {
+    await inRoom();
+    show("hidden");
+    await vi.advanceTimersByTimeAsync(9 * MINUTE);
+    show("visible");
+    await vi.advanceTimersByTimeAsync(9 * MINUTE);
+    expect(socket.connected).toBe(true);
+    expect(socket.connectCalls).toBe(1);
+  });
+
+  it("also stops the reconnect attempts of a tab whose connection was already lost", async () => {
+    const store = await inRoom();
+    show("hidden");
+    socket.dropNow();
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    expect(socket.disconnectCalls).toBe(1);
+    expect(store.getState().wanted).toBe(false);
+    show("visible");
+    expect(socket.connectCalls).toBe(2);
+  });
+
+  it("counts a tab that was opened in the background", async () => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    await inRoom();
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    expect(socket.connected).toBe(false);
+  });
+
+  it("does not take the seat back from another tab when it becomes visible", async () => {
+    await inRoom();
+    show("hidden");
+    socket.dropNow("io server disconnect");
+    await vi.advanceTimersByTimeAsync(11 * MINUTE);
+    show("visible");
+    expect(socket.connectCalls).toBe(1);
+  });
+});
+
+describe("after the server's idle sweep", () => {
+  beforeEach(() => vi.useFakeTimers());
+
+  const expectClosedForGood = async (store: ReturnType<typeof createStore>) => {
+    expect(store.getState()).toMatchObject({
+      session: null,
+      view: null,
+      kicked: false,
+      wanted: false,
+      notice: "SESSION_EXPIRED",
+    });
+    expect(savedSession()).toBeNull();
+    const calls = socket.connectCalls;
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    expect(socket.connectCalls).toBe(calls);
+    expect(socket.connected).toBe(false);
+  };
+
+  it("a connected client goes Home and does not reconnect", async () => {
+    saveSession();
+    const store = createStore(socket);
+    socket.connectNow();
+    await flush();
+    socket.fire("state", view());
+    socket.fire("room:closed");
+    await expectClosedForGood(store);
+  });
+
+  it("a client that was away tries once, learns the room is gone, and stops", async () => {
+    saveSession();
+    const store = createStore(socket);
+    socket.connectNow();
+    await flush();
+    socket.fire("state", view());
+    socket.dropNow();
+    socket.answers["room:rejoin"] = { ok: false, code: "ROOM_NOT_FOUND" };
+    socket.connectNow();
+    await flush();
+    expect(socket.eventsOf("room:rejoin")).toHaveLength(2);
+    await expectClosedForGood(store);
   });
 });
 
