@@ -41,10 +41,18 @@ export function createHarness(options: Partial<AppOptions> = {}) {
   let app!: App;
   let url = "";
 
-  async function start() {
-    app = createApp({ pool, ...options });
+  async function start(overrides: Partial<AppOptions> = {}, recover = false) {
+    app = createApp({ pool, ...options, ...overrides });
+    if (recover) await app.recover();
     await new Promise<void>((resolve) => app.httpServer.listen(0, "127.0.0.1", resolve));
     url = `http://127.0.0.1:${(app.httpServer.address() as AddressInfo).port}`;
+  }
+
+  /** Closes the app gracefully and starts a new one on the same database, as index.ts does. */
+  async function restart(overrides: Partial<AppOptions> = {}) {
+    await app.close();
+    for (const s of sockets.splice(0)) s.disconnect();
+    await start(overrides, true);
   }
 
   function open() {
@@ -97,6 +105,7 @@ export function createHarness(options: Partial<AppOptions> = {}) {
     pool,
     store,
     start,
+    restart,
     open,
     create,
     join,

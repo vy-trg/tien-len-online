@@ -1,11 +1,20 @@
 import type pg from "pg";
 import type { EventType, GameEvent } from "../game/events";
 
+export interface RecoverableGame {
+  gameId: string;
+  roomCode: string;
+  nextSeq: number;
+  /** When the newest event was written, in ms since the epoch. */
+  lastActivity: number;
+}
+
 export type AppendResult = { ok: true; nextSeq: number } | { ok: false; conflict: true };
 
 const STATUS_AFTER: Partial<Record<EventType, "playing" | "finished">> = {
   GameStarted: "playing",
   GameFinished: "finished",
+  GameAbandoned: "finished",
 };
 
 const UNIQUE_VIOLATION = "23505";
@@ -91,6 +100,35 @@ export function createEventStore(pool: pg.Pool) {
         [gameId],
       );
       return rows.map((r) => ({ type: r.type, payload: r.payload }) as GameEvent);
+    },
+
+    /**
+     * Games a restart has to deal with: every lobby or playing game however old (so old ones can
+     * be closed), plus rooms on the Results screen that were active after `since`.
+     */
+    async recoverable(since: Date): Promise<RecoverableGame[]> {
+      const { rows } = await pool.query<{
+        id: string;
+        room_code: string;
+        seq: number;
+        created_at: Date;
+      }>(
+        `SELECT g.id, g.room_code, e.seq, e.created_at
+           FROM games g
+           CROSS JOIN LATERAL (
+             SELECT seq, type, created_at FROM game_events
+              WHERE game_id = g.id ORDER BY seq DESC LIMIT 1
+           ) e
+          WHERE e.type <> 'GameAbandoned'
+            AND (g.status IN ('lobby', 'playing') OR e.created_at > $1)`,
+        [since],
+      );
+      return rows.map((r) => ({
+        gameId: r.id,
+        roomCode: r.room_code,
+        nextSeq: r.seq + 1,
+        lastActivity: r.created_at.getTime(),
+      }));
     },
   };
 }

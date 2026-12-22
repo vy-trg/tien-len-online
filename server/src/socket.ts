@@ -41,6 +41,8 @@ export interface Deps {
 export const botDelayMs = (rand: RandomInt = cryptoRandomInt): number => 600 + rand(301);
 
 export interface SocketHandlers {
+  /** Schedules the bot of every room where it is a bot's turn (used after recovery). */
+  resumeBots(): void;
   /** Cancels pending bot moves and stops scheduling new ones (used on shutdown). */
   stopBots(): void;
 }
@@ -344,6 +346,9 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
   io.on("connection", onConnection);
 
   return {
+    resumeBots() {
+      for (const room of rooms.all()) scheduleBot(room);
+    },
     stopBots() {
       botsStopped = true;
       for (const room of rooms.all()) clearTimeout(room.botTimer);
