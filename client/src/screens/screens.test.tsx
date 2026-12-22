@@ -441,6 +441,26 @@ describe("Table", () => {
     expect(required.map((b) => b.getAttribute("aria-label"))).toEqual(["3 of spades"]);
   });
 
+  it.each([
+    {
+      lang: "en" as const,
+      first: "The table is empty. Lead a play that includes 3♠\uFE0E.",
+      later: "The table is empty. Lead any play.",
+    },
+    {
+      lang: "vi" as const,
+      first: "Bàn đang trống. Bạn đánh trước, nước này phải có 3♠\uFE0E.",
+      later: "Bàn đang trống. Bạn đánh trước.",
+    },
+  ])("names the required card on the first lead only ($lang)", ({ lang, first, later }) => {
+    const { unmount } = show(<Table {...props(view({ requiredCard: card("3S") }))} />, lang);
+    expect(screen.getByText(first)).toBeTruthy();
+    expect(screen.queryByText(later)).toBeNull();
+    unmount();
+    show(<Table {...props(view())} />, lang);
+    expect(screen.getByText(later)).toBeTruthy();
+  });
+
   it("says whose turn it is in words", () => {
     const { unmount } = show(<Table {...props(view())} />);
     expect(screen.getByText("Your turn")).toBeTruthy();
