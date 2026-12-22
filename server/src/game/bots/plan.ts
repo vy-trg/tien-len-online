@@ -16,12 +16,17 @@ export class Planner {
   readonly hand: Card[];
   readonly full: number;
   private readonly index = new Map<number, number>();
+  /** Positions in `hand` of each rank's cards. */
+  private readonly byRank: number[][] = Array.from({ length: TWO + 1 }, () => []);
   private readonly memo: Int8Array;
   private readonly choice: Int32Array;
 
   constructor(hand: readonly Card[]) {
     this.hand = [...hand].sort(compareCards);
-    this.hand.forEach((c, i) => this.index.set(cardValue(c), i));
+    this.hand.forEach((c, i) => {
+      this.index.set(cardValue(c), i);
+      this.byRank[c.rank]?.push(i);
+    });
     this.full = (1 << this.hand.length) - 1;
     this.memo = new Int8Array(1 << this.hand.length).fill(-1);
     this.choice = new Int32Array(1 << this.hand.length);
@@ -57,12 +62,19 @@ export class Planner {
 
   /** The plays of the best split of `mask`, lowest first. */
   plan(mask: number = this.full): Group[] {
-    const out: Group[] = [];
+    return this.planMasks(mask).map((g) => {
+      const cards = this.cardsOf(g);
+      return { cards, combo: classify(cards) as ValidCombo };
+    });
+  }
+
+  /** The same plays as plan(), as bitmasks. */
+  planMasks(mask: number): number[] {
+    const out: number[] = [];
     for (let m = mask; m !== 0;) {
       this.cost(m);
       const g = this.choice[m] as number;
-      const cards = this.cardsOf(g);
-      out.push({ cards, combo: classify(cards) as ValidCombo });
+      out.push(g);
       m &= ~g;
     }
     return out;
@@ -72,8 +84,7 @@ export class Planner {
   private groupsWithLowest(mask: number): number[] {
     const low = 31 - Math.clz32(mask & -mask);
     const lowCard = this.hand[low] as Card;
-    const at = (rank: number) =>
-      this.hand.flatMap((c, i) => (c.rank === rank && mask & (1 << i) ? [i] : []));
+    const at = (rank: number) => (this.byRank[rank] as number[]).filter((i) => mask & (1 << i));
     const out: number[] = [];
 
     const same = at(lowCard.rank).filter((i) => i !== low);

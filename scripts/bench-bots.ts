@@ -8,6 +8,7 @@ const PAIRINGS: [Difficulty, Difficulty][] = [
   ["hard", "easy"],
   ["medium", "easy"],
   ["hard", "medium"],
+  ["medium", "hard"],
 ];
 
 const pct = (n: number) => `${((n / GAMES) * 100).toFixed(1)}%`;

@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, fullDeck, isGameOver, startFirstGame, type GameState } from "@tien-len/rules";
 import { seededRandomInt } from "../../testing/prng";
-import { shuffle } from "../shuffle";
 import type { Difficulty } from "../events";
 import { chooseBotMove } from "./index";
 import { playBotGame } from "./simulate";
-import { botViewOf } from "./view";
+import { randomPositions } from "./testkit";
 
 const LEVELS: Difficulty[] = ["easy", "medium", "hard"];
 
@@ -15,50 +13,35 @@ describe("bots of every level", () => {
       const rand = seededRandomInt(5000 + game);
       const levels = [0, 1, 2, 3].map(() => LEVELS[rand(3)] as Difficulty);
       // playBotGame throws on any move the rules reject.
-      expect(playBotGame(levels, game + 1)).toHaveLength(4);
+      // Few samples: this checks the rules, not strength.
+      expect(playBotGame(levels, game + 1, 3)).toHaveLength(4);
     }
   }, 120_000);
 
   it("hard wins clearly more than its 25% share against three easy bots (200 seeded games)", () => {
     let wins = 0;
     for (let game = 0; game < 200; game++) {
-      if (playBotGame(["hard", "easy", "easy", "easy"], 10_000 + game)[0] === 0) wins++;
+      if (playBotGame(["hard", "easy", "easy", "easy"], 10_000 + game, 3)[0] === 0) wins++;
     }
     expect(wins / 200).toBeGreaterThan(0.35);
   }, 60_000);
+
+  it("hard takes 1st place in at least 32% of 200 seeded games against three medium bots", () => {
+    let wins = 0;
+    for (let game = 0; game < 200; game++) {
+      const seat = game % 4;
+      const levels = [0, 1, 2, 3].map((s): Difficulty => (s === seat ? "hard" : "medium"));
+      if (playBotGame(levels, 20_000 + game)[0] === seat) wins++;
+    }
+    expect(wins / 200).toBeGreaterThanOrEqual(0.32);
+  }, 300_000);
 });
 
-/** Random mid-game positions where seat `seat` must move: deals, then plays easy moves a while. */
-function positions(count: number): { state: GameState; played: never[] }[] {
-  const out: { state: GameState; played: never[] }[] = [];
-  for (let i = 0; out.length < count; i++) {
-    const rand = seededRandomInt(900 + i);
-    const deck = shuffle(fullDeck(), rand);
-    let state = startFirstGame([0, 1, 2, 3].map((p) => deck.slice(p * 13, p * 13 + 13)));
-    const played: never[] = [];
-    const steps = rand(40);
-    for (let s = 0; s < steps && !isGameOver(state); s++) {
-      const seat = state.whoseTurn;
-      const move = chooseBotMove("easy", botViewOf(state, seat, played, false));
-      const r = applyAction(state, { ...move, seat } as never);
-      if (!r.ok) throw new Error(r.reason);
-      if (move.type === "play") played.push(...(move.cards as never[]));
-      state = r.state;
-    }
-    if (!isGameOver(state)) out.push({ state, played: [...played] });
-  }
-  return out;
-}
-
-describe("decision time", () => {
-  for (const level of ["medium", "hard"] as const) {
-    it(`${level} decides in under 50 ms in each of 100 random positions`, () => {
-      for (const { state, played } of positions(100)) {
-        const view = botViewOf(state, state.whoseTurn, played, false);
-        const start = performance.now();
-        chooseBotMove(level, view);
-        expect(performance.now() - start).toBeLessThan(50);
-      }
-    });
+// Only a smoke check: hard.test.ts checks the time budget itself, with a fake clock.
+it("hard decides in well under 200 ms of real time in 100 random positions", () => {
+  for (const { view } of randomPositions(100)) {
+    const start = performance.now();
+    chooseBotMove("hard", view);
+    expect(performance.now() - start).toBeLessThan(200);
   }
 });

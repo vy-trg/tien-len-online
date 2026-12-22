@@ -1,15 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { fullDeck, type Card } from "@tien-len/rules";
-import { chooseHardMove, fewestRounds } from "./hard";
-import { hand, playOf, viewWith } from "./testkit";
+import { cardValue, fullDeck, legalPlays } from "@tien-len/rules";
+import { seededRandomInt } from "../../testing/prng";
+import { chooseHardMove as choose, MAX_CANDIDATES, candidateMoves } from "./hard";
+import { analyse } from "./medium";
+import { hand, playOf, randomPositions, viewWith } from "./testkit";
+import type { BotView } from "./view";
+
+const chooseHardMove = (v: BotView) =>
+  choose(v, { rand: seededRandomInt(1), maxSamples: 300, budgetMs: Infinity, now: () => 0 });
 
 /** All four 2s are gone, so the A of hearts is the highest single still out there. */
 const twosPlayed = hand("2S", "2C", "2D", "2H");
 
 describe("chooseHardMove", () => {
-  it("leads a boss play first when only one other group is left", () => {
+  it("holding a boss and one other card, leads either (both always win)", () => {
+    // 3,000 rollouts: 5S and AH each finish 1st 3,000 times.
     const v = viewWith(hand("5S", "AH"), { played: twosPlayed });
-    expect(chooseHardMove(v)).toEqual(playOf("AH"));
+    expect([playOf("5S"), playOf("AH")]).toContainEqual(chooseHardMove(v));
   });
 
   it("keeps the boss to win the lead back when two weak groups are left", () => {
@@ -17,10 +24,16 @@ describe("chooseHardMove", () => {
     expect(chooseHardMove(v)).toEqual(playOf("5S"));
   });
 
-  it("answers with a boss play to win the round", () => {
-    const v = viewWith(hand("4S", "6C", "9D", "JC", "QS", "AH", "8C"), {
-      table: hand("10S"),
-      played: twosPlayed,
+  it("takes the round with its boss play when passing would lose the game", () => {
+    // Every other card left beats the queens but not the A of hearts, and each opponent has 2.
+    // 3,000 rollouts: AH finishes 1st 3,000 times, a pass (the only other move) never.
+    const left = hand("KC", "KD", "KH", "AS", "AC", "AD");
+    const mine = hand("QS", "QC", "AH");
+    const held = [...left, ...mine].map(cardValue);
+    const v = viewWith(mine, {
+      table: hand("KS"),
+      counts: [2, 2, 2],
+      played: fullDeck().filter((c) => !held.includes(cardValue(c))),
     });
     expect(chooseHardMove(v)).toEqual(playOf("AH"));
   });
@@ -30,25 +43,71 @@ describe("chooseHardMove", () => {
     const v = viewWith(hand("5S", "AH"));
     expect(chooseHardMove(v)).toEqual(playOf("5S"));
   });
-});
 
-describe("fewestRounds", () => {
-  const unseenWithout = (...known: Card[][]) => {
-    const gone = new Set(known.flat().map((c) => c.rank * 4 + c.suit));
-    return fullDeck().filter((c) => !gone.has(c.rank * 4 + c.suit));
-  };
-
-  it("finds the order that finishes in the fewest rounds with 5 or fewer cards", () => {
-    const mine = hand("8S", "9C", "10D", "AH", "AD");
-    const r = fewestRounds(mine, unseenWithout(mine, twosPlayed), 13, performance.now() + 50);
-    // The pair of aces is a boss play and the straight is not: aces first, then finish.
-    expect(r.rounds).toBe(1);
-    expect(r.order.map((g) => g.length)).toEqual([2, 3]);
+  it("finishes when it can, and passes when nothing beats the table", () => {
+    expect(chooseHardMove(viewWith(hand("5S", "5C")))).toEqual(playOf("5S", "5C"));
+    expect(chooseHardMove(viewWith(hand("5S", "6C"), { table: hand("AS") }))).toEqual({
+      type: "pass",
+    });
   });
 
-  it("needs an extra round for every weak group but the last", () => {
-    const mine = hand("4S", "7C", "JD");
-    const r = fewestRounds(mine, unseenWithout(mine), 13, performance.now() + 50);
-    expect(r.rounds).toBe(3);
+  it("makes the same move for the same seed", () => {
+    for (const { view } of randomPositions(20)) {
+      const move = () =>
+        choose(view, { rand: seededRandomInt(7), maxSamples: 5, budgetMs: Infinity, now: () => 0 });
+      expect(move()).toEqual(move());
+    }
+  });
+
+  it("stops guessing once the budget is used, and still returns a legal move", () => {
+    for (const { view } of randomPositions(100)) {
+      for (const reads of [1, 2, 6]) {
+        // A fake clock: the budget is used up at the given reading.
+        let read = 0;
+        let late = false;
+        let guesses = 0;
+        let guessedLate = false;
+        const rand = seededRandomInt(1);
+        const move = choose(view, {
+          rand: (max) => {
+            guesses++;
+            guessedLate ||= late;
+            return rand(max);
+          },
+          maxSamples: 1000,
+          budgetMs: 40,
+          now: () => {
+            late = read++ >= reads;
+            return late ? 41 : 0;
+          },
+        });
+        expect(guessedLate).toBe(false);
+        // If it had to think, it went on exactly until the reading that said stop.
+        if (guesses > 0) expect(read).toBe(reads + 1);
+        if (move.type === "pass") expect(view.table).not.toBeNull();
+        else {
+          const legal = legalPlays(view.hand, view.table?.combo ?? null, view.requiredCard);
+          expect(legal).toContainEqual(move.cards);
+        }
+      }
+    }
+  });
+});
+
+describe("candidateMoves", () => {
+  it("offers a chop and a pass on a 2", () => {
+    const v = viewWith(hand("5S", "5C", "5D", "5H", "8S", "9D", "JC"), { table: hand("2D") });
+    const moves = candidateMoves(analyse(v));
+    expect(moves).toContainEqual(playOf("5S", "5C", "5D", "5H"));
+    expect(moves).toContainEqual({ type: "pass" });
+  });
+
+  it("keeps at most MAX_CANDIDATES moves, with a pass whenever there is a table", () => {
+    for (const { view } of randomPositions(200)) {
+      const moves = candidateMoves(analyse(view));
+      expect(moves.length).toBeGreaterThan(0);
+      expect(moves.length).toBeLessThanOrEqual(MAX_CANDIDATES);
+      expect(moves.some((m) => m.type === "pass")).toBe(view.table !== null);
+    }
   });
 });

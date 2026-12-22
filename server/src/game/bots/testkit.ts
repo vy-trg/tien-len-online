@@ -1,5 +1,18 @@
-import { card, classify, type Card, type ValidCombo } from "@tien-len/rules";
-import type { BotView } from "./view";
+import {
+  applyAction,
+  card,
+  classify,
+  fullDeck,
+  isGameOver,
+  startFirstGame,
+  type Card,
+  type GameState,
+  type ValidCombo,
+} from "@tien-len/rules";
+import { seededRandomInt } from "../../testing/prng";
+import { shuffle } from "../shuffle";
+import { chooseEasyMove } from "./easy";
+import { botViewOf, type BotView } from "./view";
 
 export const hand = (...texts: string[]): Card[] => texts.map(card);
 
@@ -29,5 +42,32 @@ export function viewWith(
     cardCounts: [mine.length, ...(opts.counts ?? [10, 10, 10])],
     played: opts.played ?? [],
     requiredCard: opts.requiredCard ?? null,
+    levels: [null, null, null, null],
   };
+}
+
+/** Seeded mid-game positions: deals, then plays easy moves for a while. */
+export function randomPositions(count: number, seats = 4): { state: GameState; view: BotView }[] {
+  const out: { state: GameState; view: BotView }[] = [];
+  for (let i = 0; out.length < count; i++) {
+    const rand = seededRandomInt(900 + i);
+    const deck = shuffle(fullDeck(), rand);
+    let state = startFirstGame(
+      Array.from({ length: seats }, (_, p) => deck.slice(p * 13, p * 13 + 13)),
+    );
+    const played: Card[] = [];
+    const steps = rand(40);
+    for (let s = 0; s < steps && !isGameOver(state); s++) {
+      const seat = state.whoseTurn;
+      const move = chooseEasyMove(botViewOf(state, seat, played, false));
+      const r = applyAction(state, { ...move, seat });
+      if (!r.ok) throw new Error(r.reason);
+      if (move.type === "play") played.push(...move.cards);
+      state = r.state;
+    }
+    if (!isGameOver(state)) {
+      out.push({ state, view: botViewOf(state, state.whoseTurn, played, false) });
+    }
+  }
+  return out;
 }
