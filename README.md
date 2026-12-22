@@ -42,19 +42,57 @@ sequenceDiagram
   S->>DB: append Played (seq n)
   S-->>P: state
   Note over S: restart, memory is lost
+  S->>S: start listening, wait for the instance lock
   S->>DB: load active games and their events
   DB-->>S: events 0..n
-  S->>S: replay into rooms, schedule bots
-  S->>S: start listening
+  S->>S: replay into rooms, schedule bots, become active
   P->>S: room:rejoin (seat token)
   S-->>P: the same state
 ```
 
 On startup the server recovers every room with an event in the last 30 minutes, including rooms on the Results screen. Lobbies and games idle for longer, and rooms every human has left, get a `GameAbandoned` event and are not loaded again. Only the sha256 of a seat token is in the log; the token itself stays on the player's phone.
 
-If the database cannot be reached at startup, the server exits instead of starting without its rooms.
+### One active server
+Only one server at a time may change rooms. It is the one that holds a Postgres session advisory lock, on a connection of its own.
 
-**Limitation:** this assumes one server process. If an old and a new server overlap (a zero-downtime deploy), the new one can hold an outdated copy of a room, and moves there fail with `CONFLICT` until the server is restarted.
+- A new server starts listening at once and answers `/api/health` with `{ ok, db, active: false }`. The host stops the old server only after the new one is healthy, so waiting for the lock before listening would block both forever.
+- On `SIGTERM` the old server finishes the work it accepted, closes its connections and releases the lock. The new one takes the lock, recovers the rooms and becomes active.
+- Until then every socket event is answered with `SERVER_STARTING`. Clients keep their seat token and try again every 2 seconds.
+- If the lock connection drops, the server stops handling events at once, takes the lock again and rebuilds its rooms from the log.
+- If the log has an event the server does not know (`CONFLICT`), it reloads that room and sends everyone the fresh state.
+- If the database is down at startup, the server stays up, inactive, and keeps trying.
+
+## Deploy
+The Docker image holds the server and the built client. It applies the migrations and then starts the server on `0.0.0.0:$PORT`.
+
+**The database URL must be a direct connection, not a pooled one.** A transaction pooler (PgBouncer, Neon's `-pooler` host) hands each query to any session, so the lock would not hold. `sslmode=verify-full` encrypts the connection and checks the server's certificate and host name. For a private CA, add `&sslrootcert=/path/to/ca.pem`.
+
+**Migrations run while the old server is still playing**, so each one must work with the previous version of the code too: add columns first, remove them in a later deploy.
+
+### Render (free) + Neon (free)
+1. In Neon, create a project in a region close to the Render region you will use. Under *Connect*, turn **Connection pooling off** and copy the URL. The host must not contain `-pooler`.
+2. In that URL, set `sslmode=verify-full` (Neon gives `sslmode=require`; keep any other parameter).
+3. In Render, create a **Web Service** from this repository: language **Docker**, instance type **Free**.
+4. Add the environment variable `DATABASE_URL` with the Neon URL. Do not set `PORT`; Render does.
+5. Set the health check path to `/api/health` and deploy.
+6. Open `https://<your-service>.onrender.com/api/health`. It should show `"db":true,"active":true` within a few seconds.
+
+Free-tier limits, checked in December 2026 ([Render](https://render.com/articles/do-render-apps-sleep-or-have-cold-starts), [Neon](https://neon.com/docs/introduction/plans)):
+
+- **Render sleeps after 15 minutes without inbound traffic**, and waking takes about a minute. WebSocket messages count as traffic, heartbeats included. So the client has a socket only while it is in a room, a tab hidden for 10 minutes lets go of it, and the server closes rooms idle for 30 minutes.
+- **Render gives 750 instance hours a month** per workspace, and suspends free services when they run out.
+- **Neon gives 100 CU-hours a month** per project and suspends the database when they run out. It sleeps after 5 minutes without activity. While the server is awake its lock check keeps Neon awake too; both sleep once Render does.
+- An uptime monitor that calls the server regularly keeps both awake and uses up these hours.
+- **During a deploy, rooms pause for about a minute.** Render sends new connections to the new server but [stops the old one 60 seconds later](https://render.com/docs/deploys). Players already in a room keep playing on the old one; anyone who connects in between sees "Reconnecting…" until the handover.
+
+### Your own Linux server
+`docker-compose.prod.yml` runs the app and its own Postgres, with the data in the volume `tien-len-prod_pgdata`.
+
+1. Create `.env.prod` next to it (git ignores it) with `POSTGRES_PASSWORD=...`. Use only letters and digits, since it becomes part of a URL; `openssl rand -hex 24` makes a good one.
+2. `docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build --wait`
+3. The app is on `127.0.0.1:3200`, or the port in `APP_PORT`. Put an HTTPS reverse proxy (Caddy, nginx) in front. It must pass WebSocket upgrades and keep the `Host` header, or Socket.IO refuses the connection as cross-origin.
+
+Changing `POSTGRES_PASSWORD` later does not change the password of an existing volume. Back up with `docker compose -f docker-compose.prod.yml --env-file .env.prod exec postgres pg_dump -U tienlen tienlen > backup.sql`.
 
 ## Rules (Southern Tiến Lên, default)
 See [docs/rules.md](docs/rules.md).
