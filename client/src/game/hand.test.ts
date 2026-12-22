@@ -21,6 +21,7 @@ const player = (seat: number, over: Partial<PlayerView> = {}): PlayerView => ({
   name: `P${seat}`,
   cardCount: 13,
   bot: false,
+  difficulty: null,
   left: false,
   score: 0,
   ...over,

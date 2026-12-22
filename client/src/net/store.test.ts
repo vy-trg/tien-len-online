@@ -98,9 +98,15 @@ describe("state and errors", () => {
     expect(socket.eventsOf("game:play")[0]?.payload).toEqual({ cards: [{ rank: 5, suit: 0 }] });
   });
 
+  it("addBot sends the chosen level", async () => {
+    const store = createStore(socket);
+    socket.connectNow();
+    await store.addBot("hard");
+    expect(socket.eventsOf("room:addBot")[0]?.payload).toEqual({ difficulty: "hard" });
+  });
+
   it.each([
     ["start", "game:start"],
-    ["addBot", "room:addBot"],
     ["again", "game:again"],
     ["pass", "game:pass"],
   ] as const)("%s emits %s", async (method, event) => {

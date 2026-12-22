@@ -20,6 +20,7 @@ const player = (seat: number, over: Partial<PlayerView> = {}): PlayerView => ({
   name: `P${seat}`,
   cardCount: 13,
   bot: false,
+  difficulty: null,
   left: false,
   score: 0,
   ...over,
@@ -148,7 +149,12 @@ describe("Lobby", () => {
   it("shows the code, seats with their badges and empty seats", () => {
     show(
       <Lobby
-        {...props(lobby({ disconnected: [1], players: [player(0), player(1, { bot: true })] }))}
+        {...props(
+          lobby({
+            disconnected: [1],
+            players: [player(0), player(1, { bot: true, difficulty: "hard" })],
+          }),
+        )}
       />,
     );
     expect(screen.getByTestId("room-code").textContent).toBe("K7Q2M");
@@ -156,7 +162,7 @@ describe("Lobby", () => {
     expect(seats).toHaveLength(4);
     expect(within(seats[0] as HTMLElement).getByText("Host")).toBeTruthy();
     expect(within(seats[0] as HTMLElement).getByText("You")).toBeTruthy();
-    expect(within(seats[1] as HTMLElement).getByText("Bot")).toBeTruthy();
+    expect(within(seats[1] as HTMLElement).getByText("Bot · Hard")).toBeTruthy();
     expect(within(seats[1] as HTMLElement).getByText("Disconnected")).toBeTruthy();
     expect(within(seats[2] as HTMLElement).getByText("Empty seat")).toBeTruthy();
   });
@@ -168,8 +174,44 @@ describe("Lobby", () => {
       true,
     );
     expect(screen.getByText("At least 2 players are needed to start.")).toBeTruthy();
+  });
+
+  it("Add bot opens a level menu; picking a level adds that bot and closes it", () => {
+    const p = props(lobby({ players: [player(0)] }));
+    show(<Lobby {...p} />);
     fireEvent.click(screen.getByRole("button", { name: "Add Bot" }));
-    expect(alone.addBot).toHaveBeenCalled();
+    const menu = screen.getByRole("dialog", { name: "Add Bot" });
+    const levels = within(menu).getAllByRole("button");
+    expect(levels.map((b) => b.textContent)).toEqual(["Easy", "Medium", "Hard", "Cancel"]);
+    expect(document.activeElement).toBe(levels[0]);
+    fireEvent.click(within(menu).getByRole("button", { name: "Hard" }));
+    expect(p.addBot).toHaveBeenCalledWith("hard");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("Esc closes the level menu without adding a bot and gives focus back", () => {
+    const p = props(lobby({ players: [player(0)] }));
+    show(<Lobby {...p} />);
+    const open = screen.getByRole("button", { name: "Add Bot" });
+    open.focus();
+    fireEvent.click(open);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(p.addBot).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(open);
+  });
+
+  it("names the levels in Vietnamese", () => {
+    const players = [player(0), player(1, { bot: true, difficulty: "medium" })];
+    show(<Lobby {...props(lobby({ players }))} />, "vi");
+    expect(screen.getByText("Bot · Trung bình")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Thêm bot" }));
+    const menu = screen.getByRole("dialog");
+    expect(
+      within(menu)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Dễ", "Trung bình", "Khó", "Hủy"]);
   });
 
   it("starts the game from the host's button", () => {
@@ -407,7 +449,11 @@ describe("Table", () => {
 
   it("shows opponents with card counts and badges", () => {
     const v = view({
-      players: [player(0), player(1, { cardCount: 1 }), player(2, { bot: true })],
+      players: [
+        player(0),
+        player(1, { cardCount: 1 }),
+        player(2, { bot: true, difficulty: "easy" }),
+      ],
       passed: [1],
       disconnected: [1],
       whoseTurn: 2,
@@ -419,7 +465,7 @@ describe("Table", () => {
     expect(within(byName("P1")).getByText("1 card")).toBeTruthy();
     expect(within(byName("P1")).getByText("Passed")).toBeTruthy();
     expect(within(byName("P1")).getByText("Disconnected")).toBeTruthy();
-    expect(within(byName("P2")).getByText("Bot")).toBeTruthy();
+    expect(within(byName("P2")).getByText("Bot · Easy")).toBeTruthy();
     expect(byName("P2").getAttribute("aria-current")).toBe("true");
   });
 
@@ -675,6 +721,16 @@ describe("Results", () => {
     expect(within(dialog).getByText("A bot will take your seat in the next game.")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Leave" }));
     expect(p.leave).toHaveBeenCalledOnce();
+  });
+
+  it("shows each bot's level, in both languages", () => {
+    const players = [player(0), player(1, { bot: true, difficulty: "hard" })];
+    const v = done({ finishOrder: [1, 0], players });
+    const { unmount } = show(<Results {...props(v)} />);
+    expect(screen.getByText("Bot · Hard")).toBeTruthy();
+    unmount();
+    show(<Results {...props(v)} />, "vi");
+    expect(screen.getByText("Bot · Khó")).toBeTruthy();
   });
 
   it("opens the same dialog from Home, and says the room closes for the last human", () => {

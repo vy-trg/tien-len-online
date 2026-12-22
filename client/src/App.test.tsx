@@ -10,7 +10,9 @@ const lobbyView: StateView = {
   gameId: "room:0",
   seat: 0,
   host: 0,
-  players: [{ seat: 0, name: "An", cardCount: 0, bot: false, left: false, score: 0 }],
+  players: [
+    { seat: 0, name: "An", cardCount: 0, bot: false, difficulty: null, left: false, score: 0 },
+  ],
   hand: [],
   table: null,
   whoseTurn: null,
