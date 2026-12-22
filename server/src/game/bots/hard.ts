@@ -1,191 +1,87 @@
-import {
-  cardValue,
-  classify,
-  compareCards,
-  fullDeck,
-  legalPlays,
-  type Card,
-  type ValidCombo,
-} from "@tien-len/rules";
+import { classify, compareCards, isChop, type Card } from "@tien-len/rules";
+import { seededRandomInt } from "../prng";
+import { cryptoRandomInt, type RandomInt } from "../shuffle";
 import type { BotMove } from "./easy";
 import { analyse, finishingPlay, highOf, mediumAnswer, mediumLead, type Analysis } from "./medium";
+import { finishingPlace, playerOf } from "./rollout";
+import { sampleHands, unseenCards } from "./sample";
 import type { BotView } from "./view";
 
-const TWO = 15;
-const ACE = 14;
-const BUDGET_MS = 40;
+export const MAX_CANDIDATES = 12;
+/** Points for finishing 1st, 2nd, 3rd and 4th. */
+const SCORES = [3, 1, -1, -3];
 
-/** Cards nobody has seen yet: not in the bot's hand and not played. They are in other hands. */
-export function unseenCards(view: BotView): Card[] {
-  const known = new Set([...view.hand, ...view.played].map(cardValue));
-  return fullDeck().filter((c) => !known.has(cardValue(c)));
+export interface ThinkOptions {
+  /** Deals the guessed hands. Must have nothing to do with the real shuffle. */
+  readonly rand: RandomInt;
+  readonly maxSamples: number;
+  readonly budgetMs: number;
+  /** Clock in ms, for the budget. */
+  readonly now: () => number;
 }
 
-/** Suits still unseen at each rank. */
-function bySuit(unseen: readonly Card[]): Map<number, number[]> {
-  const out = new Map<number, number[]>();
-  for (const c of unseen) out.set(c.rank, [...(out.get(c.rank) ?? []), c.suit]);
-  return out;
-}
-
-/**
- * Could some combination of unseen cards (at most `maxLen` of them, the biggest hand left)
- * beat `combo`? Chops count too.
- */
-export function canBeBeaten(combo: ValidCombo, unseen: readonly Card[], maxLen: number): boolean {
-  const ranks = bySuit(unseen);
-  const count = (r: number) => ranks.get(r)?.length ?? 0;
-  const topSuit = (r: number) => Math.max(-1, ...(ranks.get(r) ?? []));
-  const { high } = combo;
-  const higherAt = (r: number, need: number) =>
-    count(r) >= need && (r > high.rank || (r === high.rank && topSuit(r) > high.suit));
-
-  /** A run of `len` ranks with `need` unseen cards each, whose top beats `high` if `mustBeat`. */
-  const run = (len: number, need: number, mustBeat: boolean) => {
-    if (len * need > maxLen) return false;
-    for (let end = 3 + len - 1; end <= ACE; end++) {
-      if (mustBeat && !higherAt(end, need)) continue;
-      let ok = true;
-      for (let r = end - len + 1; r <= end && ok; r++) ok = count(r) >= need;
-      if (ok) return true;
-    }
-    return false;
-  };
-  const anyFour = () => maxLen >= 4 && [...ranks.values()].some((s) => s.length === 4);
-  const doubleRun = (pairs: number) => run(pairs, 2, false);
-
-  const sameKind = (() => {
-    switch (combo.type) {
-      case "single":
-        return unseen.some((c) => compareCards(c, high) > 0);
-      case "pair":
-      case "triple":
-      case "four": {
-        const need = combo.length;
-        if (need > maxLen) return false;
-        for (let r = high.rank; r <= TWO; r++) if (higherAt(r, need)) return true;
-        return false;
-      }
-      case "straight":
-        return run(combo.length, 1, true);
-      case "doubleStraight":
-        return run(combo.length / 2, 2, true);
-    }
-  })();
-  if (sameKind) return true;
-
-  // Chops (see docs/rules.md).
-  const onTwo = high.rank === TWO;
-  if (combo.type === "single" && onTwo) return anyFour() || doubleRun(3);
-  if (combo.type === "pair" && onTwo) return doubleRun(4);
-  if (combo.type === "four") return doubleRun(4);
-  if (combo.type === "doubleStraight" && combo.length === 6) return anyFour() || doubleRun(4);
-  if (combo.type === "doubleStraight") return doubleRun(combo.length / 2 + 1);
-  return false;
-}
-
-export interface RoundsPlan {
-  /** Rounds still needed to empty the hand: one more for every weak group but the last. */
-  readonly rounds: number;
-  /** Groups in playing order. */
-  readonly order: Card[][];
-}
-
-/**
- * Searches every split of a small hand (5 cards or fewer) for the one that finishes in the
- * fewest rounds. A boss play (nothing unseen beats it) wins its round, so the bot leads again;
- * a weak play hands the lead away. Stops at `deadline` (performance.now() time) with the best so far.
- */
-export function fewestRounds(
-  hand: readonly Card[],
-  unseen: readonly Card[],
-  maxLen: number,
-  deadline: number,
-): RoundsPlan {
-  let best: { score: number; groups: Card[][] } | null = null;
-  const isBoss = (g: Card[]) => !canBeBeaten(classify(g) as ValidCombo, unseen, maxLen);
-
-  const search = (left: Card[], groups: Card[][]) => {
-    if (best && performance.now() > deadline) return;
-    if (left.length === 0) {
-      const weak = groups.filter((g) => !isBoss(g)).length;
-      const score = Math.max(weak, 1) * 100 + groups.length;
-      if (!best || score < best.score) best = { score, groups: [...groups] };
-      return;
-    }
-    const lowest = left[0] as Card;
-    for (const g of legalPlays(left, null, null)) {
-      if (!g.some((c) => cardValue(c) === cardValue(lowest))) continue;
-      const used = new Set(g.map(cardValue));
-      search(
-        left.filter((c) => !used.has(cardValue(c))),
-        [...groups, g],
-      );
-    }
-  };
-  search([...hand].sort(compareCards), []);
-  const groups = (best as { groups: Card[][] } | null)?.groups ?? [];
-  const bosses = groups.filter(isBoss);
-  const weak = groups.filter((g) => !isBoss(g)).sort((a, b) => compareCards(highOf(a), highOf(b)));
-  // With two or more weak groups, lead weak ones first and keep the bosses to win the lead back;
-  // with one, play the bosses and finish with it.
-  const order =
-    weak.length >= 2 ? [...weak.slice(0, -1), ...bosses, ...weak.slice(-1)] : [...bosses, ...weak];
-  return { rounds: Math.max(weak.length, 1), order };
-}
+const inGame = (): ThinkOptions => ({
+  rand: seededRandomInt(cryptoRandomInt(2 ** 32)),
+  maxSamples: 200,
+  budgetMs: 40,
+  now: () => performance.now(),
+});
 
 const play = (cards: readonly Card[]): BotMove => ({ type: "play", cards: [...cards] });
-const same = (a: readonly Card[], b: readonly Card[]) =>
-  a.length === b.length && a.every((c) => b.some((d) => cardValue(d) === cardValue(c)));
+
+/** The moves worth thinking about, medium's own choice first. */
+export function candidateMoves(a: Analysis): BotMove[] {
+  const { view, legal, plan } = a;
+  const { table } = view;
+  const medium = table ? mediumAnswer(a) : mediumLead(a);
+
+  const byCost = [...legal].sort((x, y) => a.after(x) - a.after(y));
+  const strongest = [...legal].sort((x, y) => compareCards(highOf(y), highOf(x))).slice(0, 1);
+  const chops = legal.filter((p) => {
+    const combo = classify(p);
+    return table && combo.type !== "invalid" && isChop(table.combo, table.chop, combo);
+  });
+  const planned = plan
+    .map((g) => g.cards)
+    .filter((g) => legal.some((p) => a.planner.maskOf(p) === a.planner.maskOf(g)));
+
+  const plays = new Map<number, Card[]>();
+  const wanted = [...(medium.type === "play" ? [medium.cards] : []), ...strongest, ...chops];
+  for (const cards of [...wanted, ...planned, ...byCost]) plays.set(a.planner.maskOf(cards), cards);
+  const moves = [...plays.values()].map(play);
+  if (!table) return moves.slice(0, MAX_CANDIDATES);
+  const pass: BotMove = { type: "pass" };
+  const kept = moves.slice(0, MAX_CANDIDATES - 1);
+  return medium.type === "pass" ? [pass, ...kept] : [...kept, pass];
+}
 
 /**
- * Hard bot: the medium bot plus card counting. It knows which cards are still unseen, prefers
- * boss plays to win rounds and lead again, and with 5 or fewer cards searches its own possible
- * splits for the order that finishes in the fewest rounds.
+ * Hard bot: guesses the hidden hands many times, plays every candidate move to the end of the
+ * game on each guess (easy bots play on like easy, everyone else like medium), and picks the
+ * move with the best average finish. It sees only its BotView, so the guesses are all it knows of other hands.
  */
-export function chooseHardMove(view: BotView): BotMove {
-  const deadline = performance.now() + BUDGET_MS;
+export function chooseHardMove(view: BotView, options: ThinkOptions = inGame()): BotMove {
+  const deadline = options.now() + options.budgetMs;
   const a = analyse(view);
   const finish = finishingPlay(a);
   if (finish) return play(finish);
+  const moves = candidateMoves(a);
+  if (a.legal.length === 0 || moves.length === 1) return moves[0] as BotMove;
 
+  const position = { ...view, whoseTurn: view.seat };
+  const me = playerOf(view.hand);
+  const firsts = moves.map((m) => (m.type === "play" ? me.planner.maskOf(m.cards) : 0));
   const unseen = unseenCards(view);
-  const maxLen = Math.max(
-    0,
-    ...view.cardCounts.filter((_, s) => s !== view.seat && !view.finished.includes(s)),
-  );
-  const isBoss = (cards: readonly Card[]) =>
-    !canBeBeaten(classify(cards) as ValidCombo, unseen, maxLen);
-
-  if (view.hand.length <= 5 && !view.requiredCard) {
-    const { order } = fewestRounds(view.hand, unseen, maxLen, deadline);
-    if (!view.table && order[0]) return play(order[0]);
-    const playable = order.filter((g) => a.legal.some((p) => same(p, g)));
-    const boss = playable.find(isBoss);
-    if (boss) return play(boss);
+  const totals = moves.map(() => 0);
+  // Every move is tried on the same guesses, so a lucky deal favours none of them.
+  for (let n = 0; n < options.maxSamples && (n === 0 || options.now() < deadline); n++) {
+    const hands = sampleHands(view, options.rand, unseen);
+    const players = hands.map((h, s) => (s === view.seat ? me : playerOf(h)));
+    firsts.forEach((first, i) => {
+      const place = finishingPlace(position, players, view.seat, first);
+      totals[i] = (totals[i] as number) + (SCORES[place] as number);
+    });
   }
-  return view.table ? hardAnswer(a, isBoss) : hardLead(a, isBoss);
-}
-
-function hardLead(a: Analysis, isBoss: (cards: readonly Card[]) => boolean): BotMove {
-  if (a.view.requiredCard) return mediumLead(a);
-  const groups = a.plan.map((g) => g.cards);
-  const bosses = groups.filter(isBoss);
-  const weak = groups.filter((g) => !isBoss(g));
-  // Only one weak group left: take every round with bosses, then finish with it.
-  if (bosses.length > 0 && weak.length <= 1) return play(bosses[0] as Card[]);
-  // Otherwise lead weak groups and keep the bosses to win the lead back.
-  if (!a.danger && weak.length > 0) {
-    const usable = weak.filter((g) => !a.isPower(g));
-    return play((usable[0] ?? weak[0]) as Card[]);
-  }
-  return mediumLead(a);
-}
-
-function hardAnswer(a: Analysis, isBoss: (cards: readonly Card[]) => boolean): BotMove {
-  const boss = a.legal.find(
-    (p) => isBoss(p) && a.keepsPlan(p) && (!a.isPower(p) || a.mayUsePower(p)),
-  );
-  if (boss) return play(boss);
-  return mediumAnswer(a);
+  // Ties go to the earliest candidate, so to medium's choice.
+  return moves[totals.indexOf(Math.max(...totals))] as BotMove;
 }

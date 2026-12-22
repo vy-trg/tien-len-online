@@ -1,5 +1,5 @@
 import type { Card, GameState, ValidCombo } from "@tien-len/rules";
-import type { RoomState } from "../events";
+import type { Difficulty, RoomState } from "../events";
 
 /**
  * Everything a bot may know: its own hand plus what every player at the table can see.
@@ -23,6 +23,8 @@ export interface BotView {
   /** Every card played so far this game. */
   readonly played: readonly Card[];
   readonly requiredCard: Card | null;
+  /** Each seat's bot level, as shown on its badge; null for a human. Indexed by seat. */
+  readonly levels: readonly (Difficulty | null)[];
 }
 
 export function botViewOf(
@@ -30,6 +32,7 @@ export function botViewOf(
   seat: number,
   played: readonly Card[],
   tableIsChop: boolean,
+  levels: readonly (Difficulty | null)[] = [],
 ): BotView {
   return {
     seat,
@@ -49,10 +52,12 @@ export function botViewOf(
     played: [...played],
     // Like the players' view: only the seat that must lead with it is told.
     requiredCard: game.whoseTurn === seat ? game.requiredCard : null,
+    levels: game.hands.map((_, s) => levels[s] ?? null),
   };
 }
 
 export function toBotView(room: RoomState, seat: number): BotView {
   if (!room.game) throw new Error("No game in progress");
-  return botViewOf(room.game, seat, room.played, room.tableIsChop);
+  const levels = room.players.map((p) => p.difficulty);
+  return botViewOf(room.game, seat, room.played, room.tableIsChop, levels);
 }

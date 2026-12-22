@@ -34,19 +34,20 @@ The host can fill empty seats with bots of three levels. A bot that takes the se
 
 - **Easy**: leads its lowest single and answers with its lowest play of the same kind. Never chops.
 - **Medium**: splits its hand into as few plays as possible (keeps straights, double straights, pairs and triples together) and plays along that plan. It leads its lowest planned group, keeps 2s and chop combos for when an opponent has 3 or fewer cards (or when they let it finish), plays its strongest beat when an opponent is close to finishing, and passes rather than break a straight.
-- **Hard**: everything Medium does, plus card counting. It tracks which cards are still unseen and prefers "boss" plays nothing unseen can beat, to win rounds and lead again. With 5 or fewer cards it searches its own possible splits for the order that finishes in the fewest rounds (within a 50 ms budget).
+- **Hard**: thinks ahead with rollouts. It deals the unseen cards to the other seats at random many times, plays each of up to 12 candidate moves to the end of the game on every deal, and picks the move with the best average finish (within a 40 ms budget). In those playouts Easy bots play like Easy, and everyone else, humans included, plays like Medium. This stays fair because the deals are guesses made only from public information (card counts, cards played, who passed, bot level badges), never from the real hands.
 
-**Fairness:** a bot decides only from public information and its own hand: the table play, who passed, card counts, the finish order and the cards already played. The server passes bots a `BotView` built from that, never the full game state, and a test checks it never holds another seat's cards.
+**Fairness:** a bot decides only from public information and its own hand: the table play, who passed, card counts, the finish order, the cards already played and each bot's level badge. The server passes bots a `BotView` built from that, never the full game state, and a test checks it never holds another seat's cards.
 
 Strength (`npm run bench:bots`, seeded 4-bot games, the strong bot's seat rotates; 25% is an even share):
 
 | Pairing | 500 games | 1st place: strong bot | 1st place: each weak bot (avg) |
 | --- | --- | --- | --- |
-| hard vs 3 easy | seeds 1-500 | 59.0% | 13.7% |
+| hard vs 3 easy | seeds 1-500 | 79.0% | 7.0% |
 | medium vs 3 easy | seeds 1-500 | 60.4% | 13.2% |
-| hard vs 3 medium | seeds 1-500 | 26.0% | 24.7% |
+| hard vs 3 medium | seeds 1-500 | 37.2% | 20.9% |
+| medium vs 3 hard | seeds 1-500 | 18.2% | 27.3% |
 
-Hard is clearly stronger than Easy, but only slightly stronger than Medium so far.
+In the last row the single bot is the weaker one. Hard is clearly stronger than Medium, and beats Easy bots far more often than Medium does. The benchmark uses a fixed 40 deals per decision instead of the time budget, so its numbers are repeatable.
 
 ## Credits
 - Card faces: "English pattern" deck by Dmitry Fomin, Wikimedia Commons, CC0 1.0.

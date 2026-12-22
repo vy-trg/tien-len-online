@@ -49,6 +49,7 @@ describe("toBotView", () => {
               "cardCounts",
               "finished",
               "hand",
+              "levels",
               "passed",
               "played",
               "requiredCard",
@@ -68,6 +69,10 @@ describe("toBotView", () => {
         room = d.events.reduce(applyEvent, room);
       }
     }
+  });
+
+  it("knows the public level of every bot, and only that a human is a human", () => {
+    expect(toBotView(startedRoom(1), 2).levels).toEqual([null, "hard", "hard", "hard"]);
   });
 
   it("lists every card played this game, and card counts for every seat", () => {
