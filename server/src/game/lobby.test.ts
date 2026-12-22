@@ -9,8 +9,16 @@ import {
   decideStart,
   type Decision,
 } from "./decide";
-import { applyEvent, replay, seatsAfterLeave, type GameEvent, type RoomState } from "./events";
+import {
+  applyEvent,
+  replay,
+  seatsAfterLeave,
+  type Difficulty,
+  type GameEvent,
+  type RoomState,
+} from "./events";
 import { chooseEasyMove } from "./bots/easy";
+import { toBotView } from "./bots/view";
 import { seededRandomInt } from "../testing/prng";
 
 const created: GameEvent = { type: "GameCreated", payload: {} };
@@ -18,9 +26,14 @@ const human = (seat: number, name = `P${seat}`): GameEvent => ({
   type: "PlayerJoined",
   payload: { seat, name, tokenHash: `hash-${name}` },
 });
+/** Without difficulty, like events logged before bot levels existed. */
 const bot = (seat: number, n: number): GameEvent => ({
   type: "PlayerJoined",
   payload: { seat, name: `Bot ${n}`, bot: true },
+});
+const leveledBot = (seat: number, n: number, difficulty: Difficulty): GameEvent => ({
+  type: "PlayerJoined",
+  payload: { seat, name: `Bot ${n}`, bot: true, difficulty },
 });
 const left = (seat: number): GameEvent => ({ type: "PlayerLeft", payload: { seat } });
 
@@ -107,18 +120,29 @@ describe("decideLeave", () => {
 describe("decideAddBot", () => {
   const lobby = replay([created, human(0), human(1)]);
 
-  it("appends a bot with no token, named Bot 1, Bot 2, ...", () => {
-    const d1 = decideAddBot(lobby, 0);
-    expect(d1).toEqual({ ok: true, events: [bot(2, 1)] });
+  it("appends a bot with no token and the chosen level, named Bot 1, Bot 2, ...", () => {
+    const d1 = decideAddBot(lobby, 0, "hard");
+    expect(d1).toEqual({ ok: true, events: [leveledBot(2, 1, "hard")] });
     const s = replay([created, human(0), bot(1, 1)]);
-    expect(decideAddBot(s, 0)).toEqual({ ok: true, events: [bot(2, 2)] });
+    expect(decideAddBot(s, 0, "medium")).toEqual({
+      ok: true,
+      events: [leveledBot(2, 2, "medium")],
+    });
   });
 
   it("is for the host only, in the lobby only, and not when full", () => {
-    expect(decideAddBot(lobby, 1)).toEqual({ ok: false, code: "NOT_HOST" });
-    expect(decideAddBot(startedState(), 0)).toEqual({ ok: false, code: "GAME_ALREADY_STARTED" });
+    expect(decideAddBot(lobby, 1, "easy")).toEqual({ ok: false, code: "NOT_HOST" });
+    expect(decideAddBot(startedState(), 0, "easy")).toEqual({
+      ok: false,
+      code: "GAME_ALREADY_STARTED",
+    });
     const full = replay([created, human(0), bot(1, 1), bot(2, 2), bot(3, 3)]);
-    expect(decideAddBot(full, 0)).toEqual({ ok: false, code: "ROOM_FULL" });
+    expect(decideAddBot(full, 0, "easy")).toEqual({ ok: false, code: "ROOM_FULL" });
+  });
+
+  it("replay keeps the level, and treats an old bot event without one as easy", () => {
+    const s = replay([created, human(0), bot(1, 1), leveledBot(2, 2, "hard")]);
+    expect(s.players.map((p) => p.difficulty)).toEqual([null, "easy", "hard"]);
   });
 
   it("bots have no token and are flagged in the room state", () => {
@@ -133,7 +157,7 @@ function finishedState(): RoomState {
   let s = startedState();
   while (s.game && !isGameOver(s.game)) {
     const seat = s.game.whoseTurn;
-    const move = chooseEasyMove(s.game, seat);
+    const move = chooseEasyMove(toBotView(s, seat));
     const d = move.type === "play" ? decidePlay(s, seat, move.cards) : decidePass(s, seat);
     if (!d.ok) throw new Error(d.code);
     s = d.events.reduce(applyEvent, s);
@@ -178,7 +202,7 @@ describe("decideRestart (play again)", () => {
     for (let g = 0; g < 3; g++) {
       while (live.game && !isGameOver(live.game)) {
         const seat = live.game.whoseTurn;
-        const move = chooseEasyMove(live.game, seat);
+        const move = chooseEasyMove(toBotView(live, seat));
         run(move.type === "play" ? decidePlay(live, seat, move.cards) : decidePass(live, seat));
       }
       expect(live.phase).toBe("finished");
@@ -205,7 +229,7 @@ function finishedGame(n: number, seed = 3) {
   run(decideStart(live, 0, seededRandomInt(seed)));
   while (live.game && !isGameOver(live.game)) {
     const seat = live.game.whoseTurn;
-    const move = chooseEasyMove(live.game, seat);
+    const move = chooseEasyMove(toBotView(live, seat));
     run(move.type === "play" ? decidePlay(live, seat, move.cards) : decidePass(live, seat));
   }
   return {
@@ -270,7 +294,7 @@ describe("leaving on the Results screen", () => {
     s = start.events.reduce(applyEvent, s);
     while (s.game && !isGameOver(s.game)) {
       const seat = s.game.whoseTurn;
-      const move = chooseEasyMove(s.game, seat);
+      const move = chooseEasyMove(toBotView(s, seat));
       const d = move.type === "play" ? decidePlay(s, seat, move.cards) : decidePass(s, seat);
       if (!d.ok) throw new Error(d.code);
       s = d.events.reduce(applyEvent, s);
@@ -311,7 +335,12 @@ describe("leaving on the Results screen", () => {
     expect(s.phase).toBe("playing");
     expect(s.players.map((p) => p.seat)).toEqual([0, 1, 2, 3]);
     for (const seat of [winner, other]) {
-      expect(s.players[seat]).toMatchObject({ bot: true, left: false, tokenHash: null });
+      expect(s.players[seat]).toMatchObject({
+        bot: true,
+        difficulty: "medium",
+        left: false,
+        tokenHash: null,
+      });
     }
     expect(new Set(s.players.filter((p) => p.bot).map((p) => p.name)).size).toBe(2);
     expect(s.game?.whoseTurn).toBe(winner);

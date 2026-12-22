@@ -9,6 +9,8 @@ import {
   type GameState,
 } from "@tien-len/rules";
 
+export type Difficulty = "easy" | "medium" | "hard";
+
 export type GameEvent =
   | { type: "GameCreated"; payload: Record<string, never> }
   | {
@@ -17,7 +19,14 @@ export type GameEvent =
        * Humans have a tokenHash; bots have `bot: true` and no token. On the Results screen it
        * can only be a new bot taking the seat of a player who left.
        */
-      payload: { seat: number; name: string; tokenHash?: string; bot?: boolean };
+      payload: {
+        seat: number;
+        name: string;
+        tokenHash?: string;
+        bot?: boolean;
+        /** Bots only. Logs written before levels existed have none: those bots are "easy". */
+        difficulty?: Difficulty;
+      };
     }
   | {
       type: "PlayerLeft";
@@ -46,6 +55,8 @@ export interface Player {
   /** sha256 hex of the seat token (the raw token is never stored); null for bots. */
   readonly tokenHash: string | null;
   readonly bot: boolean;
+  /** Null for humans. */
+  readonly difficulty: Difficulty | null;
   /** Left on the Results screen; the seat keeps its number until a bot takes it. */
   readonly left: boolean;
   /** Points over every finished game in this room; a bot that takes a seat starts at 0. */
@@ -70,6 +81,8 @@ export interface RoomState {
   readonly stats: readonly GameStats[];
   /** Whether the play on the table was a chop, so beating it is one too. */
   readonly tableIsChop: boolean;
+  /** Every card played so far in the current game (public: everyone saw it). */
+  readonly played: readonly Card[];
 }
 
 export const MAX_PLAYERS = 4;
@@ -88,6 +101,7 @@ const newGame = (state: RoomState, game: GameState): RoomState => ({
   gameNumber: state.gameNumber + 1,
   stats: state.players.map(() => ({ roundsWon: 0, chops: 0 })),
   tableIsChop: false,
+  played: [],
 });
 
 /**
@@ -125,6 +139,7 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
       gameNumber: 0,
       stats: [],
       tableIsChop: false,
+      played: [],
     };
   }
   if (!state) fail(event, "no GameCreated before it");
@@ -132,11 +147,14 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
   switch (event.type) {
     case "PlayerJoined": {
       const { seat, name, tokenHash, bot = false } = event.payload;
+      const difficulty = bot ? (event.payload.difficulty ?? "easy") : null;
       if (state.phase === "finished") {
         // A new bot takes the seat of a player who left, before the next game is dealt.
         if (!bot || !state.players[seat]?.left) fail(event, "only a bot can take a seat left");
         const players = state.players.map((p) =>
-          p.seat === seat ? { seat, name, tokenHash: null, bot: true, left: false, score: 0 } : p,
+          p.seat === seat
+            ? { seat, name, tokenHash: null, bot: true, difficulty, left: false, score: 0 }
+            : p,
         );
         return { ...state, players };
       }
@@ -148,6 +166,7 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
         name,
         tokenHash: bot ? null : (tokenHash ?? null),
         bot,
+        difficulty,
         left: false,
         score: 0,
       };
@@ -217,7 +236,9 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
       }));
       const tableIsChop =
         after.table !== null && (event.type === "Played" ? chop : state.tableIsChop);
-      return { ...state, game: after, stats, tableIsChop };
+      const played =
+        event.type === "Played" ? [...state.played, ...event.payload.cards] : state.played;
+      return { ...state, game: after, stats, tableIsChop, played };
     }
     case "GameFinished": {
       if (state.phase !== "playing" || !state.game || !isGameOver(state.game)) {

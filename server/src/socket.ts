@@ -4,7 +4,8 @@ import { z } from "zod";
 import type { EventStore } from "./db/eventStore";
 import type { ErrorCode } from "./errors";
 import { isGameOver } from "@tien-len/rules";
-import { chooseEasyMove } from "./game/bots/easy";
+import { chooseBotMove } from "./game/bots/index";
+import { toBotView } from "./game/bots/view";
 import {
   decideAddBot,
   decideJoin,
@@ -65,7 +66,7 @@ const schemas = {
   "game:pass": z.object({}).nullish(),
   "game:again": z.object({}).nullish(),
   "room:rejoin": z.strictObject({ code: z.string().max(32), seatToken: z.string().max(128) }),
-  "room:addBot": z.object({}).nullish(),
+  "room:addBot": z.strictObject({ difficulty: z.enum(["easy", "medium", "hard"]) }),
   "room:leave": z.object({}).nullish(),
 } as const;
 
@@ -122,8 +123,9 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
     const game = state.game;
     if (botsStopped || rooms.get(room.code) !== room) return;
     if (state.phase !== "playing" || !game || game.whoseTurn !== seat) return;
-    if (!state.players[seat]?.bot) return;
-    const move = chooseEasyMove(game, seat);
+    const player = state.players[seat];
+    if (!player?.bot) return;
+    const move = chooseBotMove(player.difficulty ?? "easy", toBotView(state, seat));
     const decision =
       move.type === "play" ? decidePlay(state, seat, move.cards) : decidePass(state, seat);
     if (!decision.ok)
@@ -309,7 +311,9 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       });
     });
 
-    on("room:addBot", (_p, ack) => act(ack, (room, seat) => decideAddBot(room.state, seat)));
+    on("room:addBot", (p: z.infer<(typeof schemas)["room:addBot"]>, ack) =>
+      act(ack, (room, seat) => decideAddBot(room.state, seat, p.difficulty)),
+    );
 
     on("game:again", (_p, ack) => act(ack, (room, seat) => decideRestart(room.state, seat, rand)));
 
