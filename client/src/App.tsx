@@ -59,11 +59,17 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
     if (offlinePage) store.cancelEntry();
   }, [offlinePage, store]);
   const goHome = () => setPage("home");
-  function leaveInvite() {
-    store.cancelEntry();
+  /** The invitation in the URL is used up or turned down. */
+  function forgetInvite() {
     const url = new URL(location.href);
     url.searchParams.delete("room");
     history.replaceState(history.state, "", url);
+  }
+  /** Passes on the result of a create or join; in a room, the old invitation must not come back. */
+  async function entered(entry: Promise<boolean>) {
+    const ok = await entry;
+    if (ok) forgetInvite();
+    return ok;
   }
   const goTutorial = () => setPage("tutorial");
 
@@ -86,12 +92,15 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
       </main>
     ) : (
       <Home
-        create={store.create}
-        join={store.join}
+        create={(name) => entered(store.create(name))}
+        join={(code, name) => entered(store.join(code, name))}
         error={error}
         notice={notice}
         initialCode={initialCode}
-        onLeaveInvite={leaveInvite}
+        onLeaveInvite={() => {
+          store.cancelEntry();
+          forgetInvite();
+        }}
         onRules={() => setPage("rules")}
         onTutorial={goTutorial}
       />
