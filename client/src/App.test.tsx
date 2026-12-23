@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { createStore } from "./net/store";
@@ -148,6 +148,56 @@ describe("App", () => {
       fireEvent.click(button("Create my own room instead"));
       await act(async () => socket.connectNow());
       expect(socket.eventsOf("room:join")).toHaveLength(0);
+    });
+
+    const invited = () => screen.queryByText("You're invited to room ABCDE");
+
+    it("a failed join keeps the invitation, and a successful one removes it from the URL", async () => {
+      const { socket } = setup();
+      socket.answers["room:join"] = { ok: false, code: "ROOM_FULL" };
+      typeName();
+      fireEvent.click(button("Join Room"));
+      await waitFor(() => expect(screen.getByText("This room is full.")).toBeTruthy());
+      expect(location.search).toBe("?room=ABCDE&x=1");
+      expect(invited()).toBeTruthy();
+
+      socket.answers["room:join"] = { ok: true, seat: 1, seatToken: "t" };
+      fireEvent.click(button("Join Room"));
+      act(() => socket.connectNow()); // the failed join closed the socket
+      await waitFor(() => expect(location.search).toBe("?x=1"));
+
+      act(() => socket.fire("state", lobbyView));
+      fireEvent.click(button("Leave Room"));
+      fireEvent.click(button("Leave"));
+      await waitFor(() => expect(button("Create Room")).toBeTruthy());
+      expect(invited()).toBeNull();
+      expect((screen.getByLabelText("Room code") as HTMLInputElement).value).toBe("");
+    });
+
+    it("a refresh after joining still takes back the same seat", async () => {
+      const { socket } = setup();
+      socket.answers["room:join"] = { ok: true, seat: 1, seatToken: "t" };
+      typeName();
+      fireEvent.click(button("Join Room"));
+      await waitFor(() => expect(location.search).toBe("?x=1"));
+      cleanup();
+
+      const reloaded = new FakeSocket();
+      render(<App store={createStore(reloaded)} bannerDelayMs={0} />);
+      act(() => reloaded.connectNow());
+      expect(reloaded.eventsOf("room:rejoin")[0]?.payload).toEqual({
+        code: "ABCDE",
+        seatToken: "t",
+      });
+    });
+
+    it("an invitation opened while seated in another room is still there afterwards", async () => {
+      localStorage.setItem("tienlen.session", JSON.stringify({ code: "OTHER", seatToken: "t" }));
+      const { socket } = setup();
+      act(() => socket.fire("state", lobbyView));
+      fireEvent.click(button("Leave Room"));
+      fireEvent.click(button("Leave"));
+      await waitFor(() => expect(invited()).toBeTruthy());
     });
   });
 });

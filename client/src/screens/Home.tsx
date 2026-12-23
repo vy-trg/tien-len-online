@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ErrorLine, LanguageToggle } from "../components/Common";
 import { Dialog } from "../components/Dialog";
 import { useI18n } from "../i18nContext";
@@ -37,9 +37,16 @@ export function Home({
     /^[A-Z0-9]{5}$/i.test(initialCode) ? "open" : null,
   );
   const [checked, setChecked] = useState<"create" | "join" | null>(null);
+  /** The last request sent, so the server's answer shows under its button. */
+  const [sent, setSent] = useState<"create" | "join">("join");
   /** Set while asking what Create should do with the typed code: where focus returns to. */
   const [asking, setAsking] = useState<HTMLElement | null>(null);
   const nameInput = useRef<HTMLInputElement>(null);
+  const errorLine = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (error) errorLine.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
 
   const trimmed = name.trim();
   const nameOk = trimmed.length >= 1 && trimmed.length <= 20;
@@ -54,13 +61,20 @@ export function Home({
   }
 
   function submitJoin() {
-    if (hasName("join") && codeOk) void join(code, trimmed);
+    if (!hasName("join") || !codeOk) return;
+    setSent("join");
+    void join(code, trimmed);
+  }
+
+  function sendCreate() {
+    setSent("create");
+    void create(trimmed);
   }
 
   function submitCreate(from: HTMLElement) {
     if (!hasName("create")) return;
     if (code) setAsking(from);
-    else void create(trimmed);
+    else sendCreate();
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -137,6 +151,7 @@ export function Home({
             <button type="button" className="btn btn-primary" onClick={submitJoin}>
               {t("home.join")}
             </button>
+            <ErrorLine ref={errorLine} code={error} />
           </section>
           <button type="button" className="btn btn-quiet" onClick={declineInvite}>
             {t("home.declineInvite")}
@@ -155,6 +170,7 @@ export function Home({
           >
             {t("home.create")}
           </button>
+          {sent === "create" && <ErrorLine ref={errorLine} code={error} />}
           <section className="panel">
             <h2>{t("home.joinHeading")}</h2>
             <label htmlFor="code">{t("home.codeLabel")}</label>
@@ -181,6 +197,7 @@ export function Home({
             >
               {t("home.join")}
             </button>
+            {sent === "join" && <ErrorLine ref={errorLine} code={error} />}
           </section>
         </>
       )}
@@ -194,7 +211,6 @@ export function Home({
         </button>
       </div>
 
-      <ErrorLine code={error} />
       <p className="fine-print">{t("home.noMoney")}</p>
 
       {asking && (
@@ -222,7 +238,7 @@ export function Home({
             data-autofocus={codeOk ? undefined : true}
             onClick={() => {
               setAsking(null);
-              void create(trimmed);
+              sendCreate();
             }}
           >
             {t("home.createNew")}

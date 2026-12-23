@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { errorMessage, type Lang } from "../i18n";
 import { useI18n } from "../i18nContext";
 import type { Difficulty } from "../protocol";
@@ -18,10 +19,10 @@ export function LanguageToggle() {
 }
 
 /** The reason an action failed. Stays until the next action; it is not a toast. */
-export function ErrorLine({ code }: { code: string | null }) {
+export function ErrorLine({ code, ref }: { code: string | null; ref?: Ref<HTMLParagraphElement> }) {
   const { lang } = useI18n();
   return (
-    <p className="reason" role="alert" data-empty={code === null || undefined}>
+    <p ref={ref} className="reason" role="alert" data-empty={code === null || undefined}>
       {code === null ? "" : errorMessage(lang, code)}
     </p>
   );

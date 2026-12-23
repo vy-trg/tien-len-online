@@ -355,6 +355,65 @@ describe("Home: create or join", () => {
     });
   });
 
+  describe("a server error", () => {
+    const home = (p: Partial<Parameters<typeof Home>[0]>) => <Home {...props()} {...p} />;
+    /** Presses the button, then lets the server answer with `error`, as the store does. */
+    function fail(button: string, error: string, over = {}, lang: Lang = "en") {
+      const ui = (e: string | null) => (
+        <I18nProvider initial={lang}>{home({ ...over, error: e })}</I18nProvider>
+      );
+      const { rerender } = render(ui(null));
+      typeName("An");
+      if (!("initialCode" in over) && /^(Join|Vào)/.test(button)) typeCode("ABCDE");
+      press(button);
+      rerender(ui(error));
+      return (e: string | null) => rerender(ui(e));
+    }
+
+    it.each([
+      ["en", "Join Room", "There is no room with that code.", {}],
+      ["vi", "Vào phòng", "Không có phòng nào với mã này.", {}],
+      ["en", "Create Room", "There is no room with that code.", {}],
+      ["vi", "Tạo phòng", "Không có phòng nào với mã này.", {}],
+      ["en", "Join Room", "There is no room with that code.", { initialCode: "ABCDE" }],
+      ["vi", "Vào phòng", "Không có phòng nào với mã này.", { initialCode: "ABCDE" }],
+    ] as const)("%s: is announced once, right under %s", (lang, button, text, over) => {
+      fail(button, "ROOM_NOT_FOUND", over, lang);
+      expect(screen.getAllByText(text)).toHaveLength(1);
+      expect(screen.getAllByRole("alert")).toHaveLength(1);
+      expect(named(button).nextElementSibling).toBe(screen.getByRole("alert"));
+      expect(screen.getByRole("alert").textContent).toBe(text);
+    });
+
+    it("stays under its own button when another press never reaches the server", () => {
+      fail("Create Room", "NETWORK");
+      press("Join Room"); // no code yet
+      expect(named("Create Room").nextElementSibling).toBe(screen.getByRole("alert"));
+    });
+
+    it("is under Join when joining was chosen in the dialog", () => {
+      const { rerender } = render(<I18nProvider initial="en">{home({})}</I18nProvider>);
+      typeName("An");
+      typeCode("ABCDE");
+      press("Create Room");
+      press("Join ABCDE");
+      rerender(<I18nProvider initial="en">{home({ error: "ROOM_FULL" })}</I18nProvider>);
+      expect(named("Join Room").nextElementSibling).toBe(screen.getByRole("alert"));
+    });
+
+    it("is scrolled into view each time it appears, only as far as needed", () => {
+      const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+      const answer = fail("Join Room", "ROOM_FULL");
+      expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+      expect(scroll.mock.contexts[0]).toBe(screen.getByRole("alert"));
+      answer(null);
+      expect(scroll).toHaveBeenCalledOnce();
+      answer("ROOM_FULL");
+      expect(scroll).toHaveBeenCalledTimes(2);
+      scroll.mockRestore();
+    });
+  });
+
   it.each([
     { lang: "en" as const, join: "Join Room", error: "Enter your name (1–20 characters) to join." },
     { lang: "vi" as const, join: "Vào phòng", error: "Nhập tên (1–20 ký tự) để vào phòng." },
