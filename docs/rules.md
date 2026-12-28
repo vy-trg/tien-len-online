@@ -8,8 +8,9 @@
   - A 3-pair double straight chops a single 2 only.
   - Four of a kind chops a single 2 and a 3-pair double straight, not a pair of 2s.
   - A 4+-pair double straight chops a single 2, a pair of 2s, a four of a kind and a 3-pair double straight, even though the lengths differ.
+  - A 5+-pair double straight also chops a triple of 2s. A 4-pair double straight and four of a kind do not.
   - Same kind: a higher 3-pair double straight beats a lower one; a higher four of a kind beats a lower one; a longer double straight (5 pairs) beats a shorter one (4 pairs).
-  - Chops stack: if a 2 was chopped by a 3-pair double straight, the next player may chop that with a four of a kind or a 4+-pair double straight.
+  - Chops stack: if a 2 was chopped by a 3-pair double straight, the next player may chop that with a four of a kind or a 4+-pair double straight. A 5+-pair double straight on a triple of 2s can be chopped again by a stronger double straight.
 - Only a player still in the round can chop, and only on their turn. A player who passed cannot chop.
 - Game = from the deal until the finish order is complete. Round = a sequence of plays until everyone else still in the round has passed.
 - First play of the first game only: the player with the lowest card dealt leads and must include that card (with 4 players this is 3♠).
