@@ -62,6 +62,17 @@ Only one server at a time may change rooms. It is the one that holds a Postgres 
 - If the log has an event the server does not know (`CONFLICT`), it reloads that room and sends everyone the fresh state.
 - If the database is down at startup, the server stays up, inactive, and keeps trying.
 
+## Turn timer and pause
+The server decides both; the phone only shows them.
+
+- **Time per turn** is 30 seconds by default. The host can pick 30, 45, 60 or Off in the lobby and on the Results screen. The choice is in the event log (`GameCreated.turnSeconds`, `TimerSet`), so it survives a restart. Rooms from logs without it have no timer.
+- **When time runs out**, the server passes, or leads the lowest legal single. The event has `auto: true`. The timeout waits in the same room queue as plays and does nothing if the turn is already over, so a last-moment play never counts twice. There is one extra second for network delay.
+- **The state holds remaining milliseconds**, never clock times, because phone clocks differ. A tab that was hidden asks for a fresh state (`room:sync`) before it shows the countdown again.
+- **The clock stops** while no human is connected and goes on with at least 10 seconds. After a restart the current turn gets its full time. Bots and practice games have no timer.
+- **Pause:** any human with cards can pause, 3 times per game, with or without a timer. Only they can resume. It also ends by itself after 5 minutes, or 30 seconds after they disconnect. Then the turn goes on with the time that was left, at least 10 seconds.
+- **A pause is only in memory.** A restart ends it and resets the number of pauses used.
+- **Rollback:** a server version from before the timer cannot replay a log with a `TimerSet` event. It skips those rooms on startup; other rooms are fine.
+
 ## Deploy
 The Docker image holds the server and the built client. It applies the migrations and then starts the server on `0.0.0.0:$PORT`.
 
