@@ -42,6 +42,10 @@ function view(over: Partial<StateView> = {}): StateView {
     finishOrder: [],
     requiredCard: null,
     myStats: { roundsWon: 0, chops: 0 },
+    turnSeconds: null,
+    clock: null,
+    pause: null,
+    myAuto: null,
     ...over,
   };
 }

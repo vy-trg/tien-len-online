@@ -7,8 +7,10 @@ export class FakeSocket implements NetSocket {
   connectCalls = 0;
   disconnectCalls = 0;
   emitted: { event: string; payload: unknown }[] = [];
-  /** Per event: what the server answers, or "timeout" for no answer. */
-  answers: Record<string, Ack | "timeout" | ((payload: unknown) => Ack)> = {};
+  /** Per event: what the server answers, "timeout" for no answer, or "later" to answer by hand. */
+  answers: Record<string, Ack | "timeout" | "later" | ((payload: unknown) => Ack)> = {};
+  /** The answers held back, oldest first; each says ok. */
+  later: (() => void)[] = [];
   private handlers = new Map<string, ((...args: never[]) => void)[]>();
 
   on(event: string, listener: (...args: never[]) => void) {
@@ -30,6 +32,7 @@ export class FakeSocket implements NetSocket {
       emit: (event: string, payload: unknown, cb: (err: Error | null, res?: Ack) => void) => {
         this.emitted.push({ event, payload });
         const answer = this.answers[event] ?? { ok: true };
+        if (answer === "later") return void this.later.push(() => cb(null, { ok: true }));
         if (answer === "timeout") return cb(new Error("timeout"));
         cb(null, typeof answer === "function" ? answer(payload) : answer);
       },
