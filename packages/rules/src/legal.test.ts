@@ -77,6 +77,18 @@ describe("legalPlays", () => {
     );
   });
 
+  test("a triple of 2s can be chopped only by 5 or more pairs in a row", () => {
+    const four = ["4S", "4C", "5S", "5C", "6S", "6C", "7S", "7C"];
+    const five = [...four, "8S", "8C"];
+    const six = [...five, "9S", "9C"];
+    const on = tableOf("2S", "2C", "2D");
+    expect(legalPlays(hand(...four, "KS", "KC", "KD", "KH"), on, null)).toEqual([]);
+    expect(keys(legalPlays(hand(...five), on, null))).toEqual(keys([hand(...five)]));
+    expect(keys(legalPlays(hand(...six), on, null))).toEqual(
+      keys([hand(...five), hand(...six.slice(2)), hand(...six)]),
+    );
+  });
+
   test("the required card must be in every play", () => {
     const h = hand("3S", "3C", "4D", "5H", "9H");
     const plays = legalPlays(h, null, card("3S"));
@@ -118,6 +130,7 @@ describe("legalPlays", () => {
     const tables = [
       tableOf("2H"),
       tableOf("2S", "2C"),
+      tableOf("2S", "2C", "2D"),
       tableOf("6S", "6C", "6D", "6H"),
       tableOf("3S", "3C", "4S", "4C", "5S", "5C"),
     ];
@@ -127,6 +140,22 @@ describe("legalPlays", () => {
         expect(keys(legalPlays(h, table, null))).toEqual(keys(bruteForce(h, table, null)));
       }
     }
+  });
+
+  test("matches brute force on a triple of 2s for hands full of pairs", () => {
+    const rand = mulberry32(11);
+    const table = tableOf("2S", "2C", "2D");
+    let chops = 0;
+    for (let i = 0; i < 100; i++) {
+      // 13 of the 28 cards from 3 to 9, so long double straights are common.
+      const h = shuffled(rand)
+        .filter((c) => c.rank <= 9)
+        .slice(0, 13);
+      const plays = legalPlays(h, table, null);
+      chops += plays.length;
+      expect(keys(plays)).toEqual(keys(bruteForce(h, table, null)));
+    }
+    expect(chops).toBeGreaterThan(0);
   });
 
   test("every offered play is accepted by applyAction", () => {

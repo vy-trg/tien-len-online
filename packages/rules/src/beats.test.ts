@@ -11,6 +11,7 @@ const THREE_PAIR_HIGH = "6S 6C 7D 7H 8S 8C";
 const FOUR_PAIR = "3S 3C 4D 4H 5S 5C 6D 6H";
 const FOUR_PAIR_HIGH = "7S 7C 8D 8H 9S 9C 10D 10H";
 const FIVE_PAIR_LOW = "3S 3C 4D 4H 5S 5C 6D 6H 7S 7H";
+const SIX_PAIR = `${FIVE_PAIR_LOW} 8S 8H`;
 const FOUR_KIND = "5S 5C 5D 5H";
 const FOUR_KIND_HIGH = "9S 9C 9D 9H";
 
@@ -75,6 +76,8 @@ describe("chops: allowed", () => {
     ["single 2 <- 4-pair double straight", "2H", FOUR_PAIR],
     ["pair of 2s <- 4-pair double straight", "2S 2C", FOUR_PAIR],
     ["pair of 2s <- 5-pair double straight", "2D 2H", FIVE_PAIR_LOW],
+    ["triple of 2s <- 5-pair double straight", "2C 2D 2H", FIVE_PAIR_LOW],
+    ["triple of 2s <- 6-pair double straight", "2C 2D 2H", SIX_PAIR],
     ["four of a kind <- 4-pair double straight", FOUR_KIND_HIGH, FOUR_PAIR],
     ["3-pair double straight <- four of a kind", THREE_PAIR_HIGH, FOUR_KIND],
     ["3-pair double straight <- 4-pair double straight", THREE_PAIR_HIGH, FOUR_PAIR],
@@ -97,6 +100,7 @@ describe("chops: NOT allowed", () => {
   test.each([
     ["four of a kind cannot beat a pair of 2s", "2S 2C", FOUR_KIND],
     ["3-pair double straight cannot beat a pair of 2s", "2S 2C", THREE_PAIR],
+    ["3-pair double straight cannot beat a triple of 2s", "2S 2C 2D", THREE_PAIR],
     ["four of a kind cannot beat a triple of 2s", "2S 2C 2D", FOUR_KIND],
     ["4-pair double straight cannot beat a triple of 2s", "2S 2C 2D", FOUR_PAIR],
     ["3-pair cannot beat four of a kind", FOUR_KIND, THREE_PAIR_HIGH],
@@ -114,6 +118,7 @@ describe("chops: NOT allowed", () => {
     ["3-pair does not chop an ace-high pair", "AS AH", THREE_PAIR],
     ["four of a kind does not chop an ace-high pair", "AS AH", FOUR_KIND],
     ["4-pair does not chop a plain ace-high pair", "AS AH", FOUR_PAIR],
+    ["5-pair does not chop a plain triple of aces", "AS AC AD", FIVE_PAIR_LOW],
     ["4-pair does not chop a straight", "3S 4C 5D", FOUR_PAIR],
   ])("%s", (_name, current, candidate) => {
     expect(check(current, candidate)).toBe(false);

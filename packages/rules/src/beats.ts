@@ -6,9 +6,11 @@ const TWO = 15;
 const isDoubleStraight = (c: ValidCombo, pairs: number) =>
   c.type === "doubleStraight" && c.length === pairs * 2;
 const isLongDoubleStraight = (c: ValidCombo) => c.type === "doubleStraight" && c.length >= 8;
+const FIVE_PAIRS = 10;
 
 /**
  * Chops, weakest to strongest: 3-pair double straight < four of a kind < 4+-pair double straight.
+ * Only a double straight of 5 or more pairs also chops a triple of 2s.
  * They work across lengths, which the normal same-type-same-length rule does not allow.
  */
 function chops(current: ValidCombo, candidate: ValidCombo): boolean {
@@ -17,6 +19,9 @@ function chops(current: ValidCombo, candidate: ValidCombo): boolean {
     return candidate.type === "four" || candidate.type === "doubleStraight";
   }
   if (current.type === "pair" && onTwo) return isLongDoubleStraight(candidate);
+  if (current.type === "triple" && onTwo) {
+    return candidate.type === "doubleStraight" && candidate.length >= FIVE_PAIRS;
+  }
   if (current.type === "four") return isLongDoubleStraight(candidate);
   if (isDoubleStraight(current, 3))
     return candidate.type === "four" || isLongDoubleStraight(candidate);
