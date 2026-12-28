@@ -1,7 +1,15 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { replay, type GameEvent } from "./game/events";
 import { resetTables } from "./testing/db";
-import { createHarness, emit, last, playUntil, waitFor, type Client } from "./testing/harness";
+import {
+  createHarness,
+  emit,
+  last,
+  lasting,
+  playUntil,
+  waitFor,
+  type Client,
+} from "./testing/harness";
 import { seededRandomInt } from "./testing/prng";
 
 const h = createHarness({ rand: seededRandomInt(77), botDelayMs: () => 5 });
@@ -46,6 +54,7 @@ describe("restart recovery", () => {
     const [a, b] = await humansAndBots();
     await emit(a.socket, "game:start");
     await playUntil([a, b], () => [a, b].every((c) => last(c).phase === "finished"));
+    expect(await emit(a.socket, "room:setTimer", { seconds: 60 })).toMatchObject({ ok: true });
     await emit(a.socket, "game:again");
     // Stop on a human's turn, so no bot can move between the snapshot and the restart.
     await playUntil([a, b], () => {
@@ -53,7 +62,7 @@ describe("restart recovery", () => {
       const ready = va.phase === "playing" && va.table !== null && va.passed.length > 0;
       return ready && va.whoseTurn === vb.whoseTurn && (va.whoseTurn ?? 9) < 2;
     });
-    const before = [last(a), last(b)];
+    const before = [lasting(a), lasting(b)];
     expect(before[0]!.players.some((p) => p.score !== 0)).toBe(true);
     const oldRoom = h.app.rooms.get(a.code)!;
 
@@ -67,7 +76,10 @@ describe("restart recovery", () => {
 
     const [a2, b2] = await rejoinBoth(a, b);
     // Hands, table, turn, scores, passed seats and everything else the players can see.
-    expect([last(a2), last(b2)]).toEqual(before);
+    expect([lasting(a2), lasting(b2)]).toEqual(before);
+    // The turn starts over, with the time the host chose.
+    expect(last(a2)).toMatchObject({ turnSeconds: 60, clock: { totalMs: 60_000 } });
+    expect(last(a2).clock!.remainingMs).toBeGreaterThan(55_000);
 
     await playUntil([a2, b2], () => [a2, b2].every((c) => last(c).phase === "finished"));
     expect(new Set(last(a2).finishOrder).size).toBe(4);
@@ -89,10 +101,10 @@ describe("restart recovery", () => {
 
   it("brings back a lobby with its seats, and it can start", async () => {
     const [a, b] = await humansAndBots();
-    const before = last(a);
+    const before = lasting(a);
     await h.restart();
     const [a2] = await rejoinBoth(a, b);
-    expect(last(a2)).toEqual(before);
+    expect(lasting(a2)).toEqual(before);
     expect((await emit(a2.socket, "game:start")).ok).toBe(true);
   });
 
@@ -100,13 +112,13 @@ describe("restart recovery", () => {
     const [a, b] = await humansAndBots();
     await emit(a.socket, "game:start");
     await playUntil([a, b], () => [a, b].every((c) => last(c).phase === "finished"));
-    const before = [last(a), last(b)];
+    const before = [lasting(a), lasting(b)];
     const oldRoom = h.app.rooms.get(a.code)!;
     expect(await status(oldRoom.gameId)).toBe("finished");
 
     await h.restart();
     const [a2, b2] = await rejoinBoth(a, b);
-    expect([last(a2), last(b2)]).toEqual(before);
+    expect([lasting(a2), lasting(b2)]).toEqual(before);
 
     expect((await emit(a2.socket, "game:again")).ok).toBe(true);
     await waitFor(() => last(a2).phase === "playing", "game 2");
