@@ -81,18 +81,24 @@ const card = z.strictObject({
   rank: z.number().int().min(3).max(15),
   suit: z.number().int().min(0).max(3),
 });
+/**
+ * The turn the player was looking at. Optional for now, so that tabs opened before it existed keep
+ * working; make it required once those are gone.
+ */
+const turn = z.number().int().min(0).optional();
 const schemas = {
   "room:create": z.strictObject({ name }),
   "room:join": z.strictObject({ code: z.string().max(32), name }),
   "game:start": z.object({}).nullish(),
   "game:play": z.strictObject({
+    turn,
     cards: z
       .array(card)
       .min(1)
       .max(13)
       .refine((cs) => new Set(cs.map((c) => c.rank * 4 + c.suit)).size === cs.length),
   }),
-  "game:pass": z.object({}).nullish(),
+  "game:pass": z.object({ turn }).nullish(),
   "game:again": z.object({}).nullish(),
   "room:rejoin": z.strictObject({ code: z.string().max(32), seatToken: z.string().max(128) }),
   "room:addBot": z.strictObject({ difficulty: z.enum(["easy", "medium", "hard"]) }),
@@ -154,8 +160,10 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
   const pauseEnd = ({ endsAt, awayEndsAt }: Pause): number =>
     Math.min(endsAt, awayEndsAt ?? Infinity);
 
-  function live({ clock, pause }: Room): LiveView {
+  function live({ clock, pause, state, nextSeq }: Room): LiveView {
     return {
+      // During a game only a play or a pass adds an event, so this changes with every turn.
+      turn: state.phase === "playing" ? nextSeq : null,
       clock: clock ? { remainingMs: timeLeft(clock), totalMs: clock.totalMs } : null,
       pause: pause ? { seat: pause.seat, remainingMs: Math.max(0, pauseEnd(pause) - now()) } : null,
     };
@@ -601,17 +609,22 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       );
     });
 
-    const unlessPaused = (room: Room, decision: Decision): Decision =>
-      room.pause ? { ok: false, code: "GAME_PAUSED" } : decision;
+    /** Refuses a move that arrives after its turn, even if it is the same player's turn again. */
+    function decideMove(room: Room, turn: number | undefined, decide: () => Decision): Decision {
+      if (turn !== undefined && turn !== room.nextSeq) return { ok: false, code: "TURN_OVER" };
+      return room.pause ? { ok: false, code: "GAME_PAUSED" } : decide();
+    }
 
     on("game:start", (_p, ack) => act(ack, (room, seat) => decideStart(room.state, seat, rand)));
 
     on("game:play", (p: z.infer<(typeof schemas)["game:play"]>, ack) =>
-      act(ack, (room, seat) => unlessPaused(room, decidePlay(room.state, seat, p.cards as never))),
+      act(ack, (room, seat) =>
+        decideMove(room, p.turn, () => decidePlay(room.state, seat, p.cards as never)),
+      ),
     );
 
-    on("game:pass", (_p, ack) =>
-      act(ack, (room, seat) => unlessPaused(room, decidePass(room.state, seat))),
+    on("game:pass", (p: z.infer<(typeof schemas)["game:pass"]>, ack) =>
+      act(ack, (room, seat) => decideMove(room, p?.turn, () => decidePass(room.state, seat))),
     );
   }
 

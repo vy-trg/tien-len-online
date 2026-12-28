@@ -122,6 +122,7 @@
   "error.GAME_IN_PROGRESS": "You can't leave during a game.",
   "error.GAME_NOT_FINISHED": "The game isn't finished yet.",
   "error.NOT_HOST": "Only the host can do that.",
+  "error.TURN_OVER": "That turn is already over.",
   "error.GAME_PAUSED": "The game is paused.",
   "error.PAUSE_LIMIT": "You have used all 3 of your pauses for this game.",
   "error.PAUSE_NOT_ALLOWED": "Only players who still have cards can pause.",

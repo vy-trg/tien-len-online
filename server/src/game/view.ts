@@ -16,6 +16,8 @@ export interface PlayerView {
 
 /** What the log does not hold. Durations, never clock times: phone clocks differ. */
 export interface LiveView {
+  /** Identifies the current turn; sent back with a play or pass. Null outside a game. */
+  turn: number | null;
   /** The current turn's time; null for bots, without a timer and between games. */
   clock: { remainingMs: number; totalMs: number } | null;
   /** Who paused the game, and the time left until it resumes by itself. */
@@ -53,7 +55,7 @@ export function viewFor(
   seat: number,
   disconnected: readonly number[] = [],
   roomId = "",
-  live: LiveView = { clock: null, pause: null },
+  live: LiveView = { turn: null, clock: null, pause: null },
 ): StateView {
   const game = state.game;
   const over = game !== null && game.finished.length >= game.seats;

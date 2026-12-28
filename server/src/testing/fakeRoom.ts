@@ -156,7 +156,8 @@ export type FakeServer = ReturnType<typeof createFakeServer>;
 export function move(client: FakeClient): Promise<Ack> {
   const chosen = pickMove(client.view);
   if (!chosen) throw new Error(`seat ${client.view.seat} has no move`);
+  const { turn } = client.view;
   return chosen.type === "play"
-    ? client.send("game:play", { cards: chosen.cards })
-    : client.send("game:pass");
+    ? client.send("game:play", { cards: chosen.cards, turn })
+    : client.send("game:pass", { turn });
 }

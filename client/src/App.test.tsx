@@ -25,6 +25,7 @@ const lobbyView: StateView = {
   clock: null,
   pause: null,
   myAuto: null,
+  turn: null,
 };
 
 function setup() {
