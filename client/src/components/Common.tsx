@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { errorMessage, type Lang } from "../i18n";
 import { useI18n } from "../i18nContext";
 import type { Difficulty } from "../protocol";
@@ -51,14 +51,17 @@ export function ConnectionBanner({
   );
 }
 
-export function ReconnectedToast({ visible }: { visible: boolean }) {
-  const { t } = useI18n();
-  if (!visible) return null;
+export function Toast({ children }: { children: ReactNode }) {
   return (
     <div className="toast" role="status">
-      {t("toast.reconnected")}
+      {children}
     </div>
   );
+}
+
+export function ReconnectedToast({ visible }: { visible: boolean }) {
+  const { t } = useI18n();
+  return visible ? <Toast>{t("toast.reconnected")}</Toast> : null;
 }
 
 export function Badge({ children, tone }: { children: string; tone?: "warn" | "accent" }) {

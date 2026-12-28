@@ -3,22 +3,24 @@ import { Badge, BotBadge, ErrorLine } from "../components/Common";
 import { Confetti, prefersReducedMotion } from "../components/Confetti";
 import { leaveCase, useLeaveDialog } from "../components/Leave";
 import { QuickRules } from "../components/QuickRules";
+import { TimerSetting } from "../components/TimerSetting";
 import { TopBar } from "../components/TopBar";
 import { useI18n } from "../i18nContext";
 import type { MessageKey } from "../i18n";
-import type { StateView } from "../protocol";
+import type { StateView, TurnSeconds } from "../protocol";
 
 interface Props {
   view: StateView;
   error: string | null;
   again(): void;
   leave(): void;
+  setTimer(seconds: TurnSeconds | null): void;
   onFullRules?(): void;
 }
 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
-export function Results({ view, error, again, leave, onFullRules }: Props) {
+export function Results({ view, error, again, leave, setTimer, onFullRules }: Props) {
   const { t } = useI18n();
   const [rulesOpener, setRulesOpener] = useState<HTMLElement | null>(null);
   const isHost = view.host === view.seat;
@@ -86,6 +88,8 @@ export function Results({ view, error, again, leave, onFullRules }: Props) {
         </ul>
         <p className="hint">{t("results.justForFun")}</p>
       </section>
+
+      <TimerSetting view={view} setTimer={setTimer} />
 
       <div className="actions">
         {isHost ? (
