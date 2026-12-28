@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { card, cardValue, type Card } from "@tien-len/rules";
+import { beats, card, cardValue, classify, type Card } from "@tien-len/rules";
 import type { PlayerView, StateView } from "../protocol";
 import { translate, type MessageKey, type Params } from "../i18n";
 import {
@@ -283,10 +283,65 @@ describe("selectionHint", () => {
     );
   });
 
+  const FIVE = "5+ pairs in a row";
+  const FOUR = "4+ pairs in a row";
+  const THREE = "3+ pairs in a row";
+  it.each([
+    [
+      ["2D"],
+      `Needs a higher 2, or chop with four of a kind or ${THREE}`,
+      "Cần lá 2 lớn hơn, hoặc chặt bằng tứ quý hay 3 đôi thông trở lên",
+    ],
+    [
+      ["2H"],
+      `Needs a chop: four of a kind or ${THREE}`,
+      "Phải chặt bằng tứ quý hoặc 3 đôi thông trở lên",
+    ],
+    [
+      ["2S", "2D"],
+      `Needs a higher pair of 2s, or chop with ${FOUR}`,
+      "Cần đôi 2 lớn hơn, hoặc chặt bằng 4 đôi thông trở lên",
+    ],
+    [["2S", "2H"], `Needs a chop: ${FOUR}`, "Phải chặt bằng 4 đôi thông trở lên"],
+    [["2S", "2C", "2H"], `Needs a chop: ${FIVE}`, "Cần 5 đôi thông trở lên để chặt ba con 2"],
+  ])("on %s names the higher 2s and the chops that work", (onTable, en, vi) => {
+    expect(hint("en", ["9S"], { table: table(...onTable) })).toBe(`9♠ · ${en}`);
+    expect(hint("vi", ["9S"], { table: table(...onTable) })).toBe(`9♠ · ${vi}`);
+  });
+
+  it("on every play of one to three 2s, the hint says exactly what the rules allow", () => {
+    const twos = cards("2S", "2C", "2D", "2H");
+    const pairs = (n: number) =>
+      cards(...[3, 4, 5, 6, 7, 8].slice(0, n).flatMap((r) => [`${r}S`, `${r}C`]));
+    for (let mask = 1; mask < 15; mask++) {
+      const onTable = twos.filter((_, i) => mask & (1 << i));
+      const others = twos.filter((_, i) => !(mask & (1 << i)));
+      const can = (play: Card[]) => beats(classify(onTable), classify(play));
+      // Every same-size group of the 2s that are not on the table.
+      const higher = [1, 2, 4, 8, 3, 5, 6, 9, 10, 12]
+        .map((m) => others.filter((c) => m & (1 << c.suit)))
+        .some((play) => play.length === onTable.length && can(play));
+      const fewest = [3, 4, 5, 6].find((n) => can(pairs(n)));
+
+      const v = view({
+        hand: cards("9S"),
+        table: { seat: 1, cards: onTable, chop: false },
+      });
+      const text = selectionHint(tr("en"), v, cards("9S"));
+      const name = onTable.map((c) => c.suit).join();
+      expect(text.includes("higher"), name).toBe(higher);
+      expect(text.includes("four of a kind"), name).toBe(can(cards("9S", "9C", "9D", "9H")));
+      expect(text.match(/(\d)\+ pairs/)?.[1], name).toBe(String(fewest));
+    }
+  });
+
   it("marks a chop, using the same rule as the stats", () => {
     const four = ["9S", "9C", "9D", "9H"];
     expect(hint("en", four, { table: table("2D") })).toBe("Four 9s · Chop");
     expect(hint("vi", four, { table: table("2D") })).toBe("Tứ quý 9 · Chặt");
+    const five = ["4S", "4C", "5S", "5C", "6S", "6C", "7S", "7C", "8S", "8C"];
+    expect(hint("en", five, { table: table("2S", "2C", "2D") })).toBe("Double straight 4–8 · Chop");
+    expect(hint("vi", five, { table: table("2S", "2C", "2D") })).toBe("Đôi thông 4–8 · Chặt");
     const led = table("5S", "5C", "5D", "5H");
     expect(hint("en", four, { table: led })).toBe("Four 9s");
     expect(hint("en", four, { table: { ...led, chop: true } })).toBe("Four 9s · Chop");

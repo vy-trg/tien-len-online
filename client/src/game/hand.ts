@@ -127,6 +127,17 @@ export function comboLabel(t: Translate, combo: ValidCombo, chop: boolean): stri
   return chop ? `${label} · ${t("combo.chop")}` : label;
 }
 
+const TWO = 15;
+const HEARTS = 3;
+
+/** What beats one, two or three 2s. Nothing of the same kind beats a play with the 2 of hearts. */
+function neededOnTwos(t: Translate, { type, high }: ValidCombo): string | null {
+  if (high.rank !== TWO) return null;
+  if (type === "single") return t(high.suit === HEARTS ? "need.two.chop" : "need.two");
+  if (type === "pair") return t(high.suit === HEARTS ? "need.pairOfTwos.chop" : "need.pairOfTwos");
+  return type === "triple" ? t("need.tripleOfTwos") : null;
+}
+
 /** What the selected cards are and, on my turn, why they cannot be played. */
 export function selectionHint(t: Translate, view: StateView, selected: readonly Card[]): string {
   const { requiredCard } = view;
@@ -142,6 +153,8 @@ export function selectionHint(t: Translate, view: StateView, selected: readonly 
     return `${label} · ${needsRequired}`;
   }
   if (!table) return label;
+  const onTwos = neededOnTwos(t, table);
+  if (onTwos) return `${label} · ${onTwos}`;
   const needed = t(`need.${table.type}` as MessageKey, comboParams(table));
   // "Higher than the pair of 8s" would be confusing for another pair of 8s: the suit decides.
   const suitDecides =

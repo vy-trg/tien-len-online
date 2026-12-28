@@ -59,7 +59,7 @@ describe("quick rules sheet", () => {
     fireEvent.click(opener);
     expect(screen.getByRole("dialog", { name })).toBeTruthy();
     expect(sheet().getAllByRole("heading", { level: 3 })).toHaveLength(6);
-    expect(sheet().getAllByRole("rowheader")).toHaveLength(3);
+    expect(sheet().getAllByRole("rowheader")).toHaveLength(4);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: close }));
     press(close);
     expect(screen.queryByRole("dialog")).toBeNull();

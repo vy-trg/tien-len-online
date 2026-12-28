@@ -25,6 +25,11 @@ export const BEAT_EXAMPLES: readonly { on: Example; by: Example }[] = [
   { on: example("straight", "3S", "4H", "5D"), by: example("straight", "5S", "6C", "7S") },
 ];
 
+const FIVE_PAIRS = example(
+  "doubleStraight",
+  ...["5S", "5C", "6D", "6H", "7S", "7D", "8C", "8H", "9S", "9C"],
+);
+
 /** `onIsChop`: the play being beaten was itself a chop, so this one stacks on it. */
 export const CHOP_EXAMPLES: readonly { on: Example; by: Example; onIsChop: boolean }[] = [
   {
@@ -42,23 +47,29 @@ export const CHOP_EXAMPLES: readonly { on: Example; by: Example; onIsChop: boole
     by: example("doubleStraight", "7S", "7C", "8D", "8H", "9S", "9D", "10C", "10H"),
     onIsChop: false,
   },
+  {
+    on: example("triple", "2S", "2C", "2D"),
+    by: FIVE_PAIRS,
+    onIsChop: false,
+  },
 ];
 
 export const SUIT_EXAMPLE: readonly Card[] = ["7S", "7C", "7D", "7H"].map(card);
 
-export type ChopTarget = "two" | "pairOfTwos" | "threePairs" | "four";
+export type ChopTarget = "two" | "pairOfTwos" | "tripleOfTwos" | "threePairs" | "four";
 
 /** One play of each kind that can be chopped. */
 export const CHOP_TARGETS: Readonly<Record<ChopTarget, Example>> = {
   two: example("single", "2H"),
   pairOfTwos: example("pair", "2S", "2D"),
+  tripleOfTwos: example("triple", "2S", "2C", "2D"),
   threePairs: example("doubleStraight", "3S", "3C", "4D", "4H", "5S", "5D"),
   four: example("four", "10S", "10C", "10D", "10H"),
 };
 
 /** What chops what, weakest chop first. Same kind against same kind is left out. */
 export const CHOP_TABLE: readonly {
-  id: "threePairs" | "four" | "fourPairs";
+  id: "threePairs" | "four" | "fourPairs" | "fivePairs";
   by: Example;
   chops: readonly ChopTarget[];
 }[] = [
@@ -72,6 +83,11 @@ export const CHOP_TABLE: readonly {
     id: "fourPairs",
     by: example("doubleStraight", "7S", "7C", "8D", "8H", "9S", "9D", "10C", "10H"),
     chops: ["two", "pairOfTwos", "threePairs", "four"],
+  },
+  {
+    id: "fivePairs",
+    by: FIVE_PAIRS,
+    chops: ["two", "pairOfTwos", "tripleOfTwos", "threePairs", "four"],
   },
 ];
 

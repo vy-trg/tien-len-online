@@ -56,7 +56,7 @@ describe("quick rules examples", () => {
 
   it("the chop table lists exactly what each chop beats", () => {
     const targets = Object.keys(CHOP_TARGETS) as ChopTarget[];
-    expect(CHOP_TABLE.map((r) => r.id)).toEqual(["threePairs", "four", "fourPairs"]);
+    expect(CHOP_TABLE.map((r) => r.id)).toEqual(["threePairs", "four", "fourPairs", "fivePairs"]);
     for (const { id, by, chops } of CHOP_TABLE) {
       expect(typeOf(by.cards), id).toBe(by.type);
       for (const target of targets) {
@@ -67,6 +67,15 @@ describe("quick rules examples", () => {
         expect(beats(on, classify(by.cards)), `${id} on ${target}`).toBe(chops.includes(target));
       }
     }
+  });
+
+  it("only 5 or more pairs in a row chop three 2s, and the full rules page shows it", () => {
+    expect(CHOP_TABLE.filter((r) => r.chops.includes("tripleOfTwos")).map((r) => r.id)).toEqual([
+      "fivePairs",
+    ]);
+    const example = CHOP_EXAMPLES.find((e) => e.on.type === "triple");
+    expect(example?.on.cards.every((c) => c.rank === 15)).toBe(true);
+    expect(example?.by.cards).toHaveLength(10);
   });
 
   it("a longer straight of higher cards does not beat a shorter one", () => {
