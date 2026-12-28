@@ -57,11 +57,15 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
   const initialCode = new URLSearchParams(location.search).get("room") ?? "";
 
   const [page, setPage] = useState<"home" | "rules" | "tutorial" | "practice">("home");
+  /** The room phase the full rules were opened in; the next phase takes over the screen. */
+  const [rulesIn, setRulesIn] = useState<string | null>(null);
+  const phaseId = view && `${session?.code}/${view.gameId}/${view.phase}`;
+  const rulesInRoom = phaseId !== null && rulesIn === phaseId;
   // Rules, tutorial and practice need no server, so a lost connection does not matter there.
   const offlinePage = !view && !session && page !== "home";
   useEffect(() => {
     document.documentElement.scrollTop = 0;
-  }, [page]);
+  }, [page, rulesInRoom]);
   useEffect(() => {
     if (offlinePage) store.cancelEntry();
   }, [offlinePage, store]);
@@ -87,7 +91,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
       ) : page === "tutorial" ? (
         <Tutorial onHome={goHome} onPractice={() => setPage("practice")} />
       ) : (
-        <Practice onHome={goHome} />
+        <Practice onHome={goHome} onFullRules={() => setPage("rules")} />
       );
   } else if (!view) {
     screen = session ? (
@@ -111,6 +115,8 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
         onTutorial={goTutorial}
       />
     );
+  } else if (rulesInRoom) {
+    screen = <Rules onHome={() => setRulesIn(null)} inRoom />;
   } else if (view.phase === "lobby") {
     screen = (
       <Lobby
@@ -120,6 +126,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
         addBot={store.addBot}
         start={store.start}
         leave={store.leave}
+        onFullRules={() => setRulesIn(phaseId)}
       />
     );
   } else if (view.phase === "playing") {
@@ -132,7 +139,15 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
       />
     );
   } else {
-    screen = <Results view={view} error={error} again={store.again} leave={store.leave} />;
+    screen = (
+      <Results
+        view={view}
+        error={error}
+        again={store.again}
+        leave={store.leave}
+        onFullRules={() => setRulesIn(phaseId)}
+      />
+    );
   }
 
   return (

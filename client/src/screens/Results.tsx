@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { Badge, BotBadge, ErrorLine } from "../components/Common";
 import { Confetti, prefersReducedMotion } from "../components/Confetti";
 import { leaveCase, useLeaveDialog } from "../components/Leave";
+import { QuickRules } from "../components/QuickRules";
 import { TopBar } from "../components/TopBar";
 import { useI18n } from "../i18nContext";
 import type { MessageKey } from "../i18n";
@@ -11,12 +13,14 @@ interface Props {
   error: string | null;
   again(): void;
   leave(): void;
+  onFullRules?(): void;
 }
 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
-export function Results({ view, error, again, leave }: Props) {
+export function Results({ view, error, again, leave, onFullRules }: Props) {
   const { t } = useI18n();
+  const [rulesOpener, setRulesOpener] = useState<HTMLElement | null>(null);
   const isHost = view.host === view.seat;
   const leaving = useLeaveDialog(leaveCase(view), leave);
   const place = view.finishOrder.indexOf(view.seat) + 1;
@@ -25,7 +29,7 @@ export function Results({ view, error, again, leave }: Props) {
   return (
     <main className="screen results">
       {place === 1 && <Confetti gameId={view.gameId} />}
-      <TopBar onHome={leaving.open} />
+      <TopBar onHome={leaving.open} onRules={(e) => setRulesOpener(e.currentTarget)} />
       <header>
         <h1 className="label">{t("results.title")}</h1>
         <p
@@ -97,6 +101,13 @@ export function Results({ view, error, again, leave }: Props) {
         <ErrorLine code={error} />
       </div>
       {leaving.dialog}
+      {rulesOpener && (
+        <QuickRules
+          returnTo={rulesOpener}
+          onClose={() => setRulesOpener(null)}
+          onFullRules={onFullRules}
+        />
+      )}
     </main>
   );
 }

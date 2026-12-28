@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Badge, BotBadge, ErrorLine } from "../components/Common";
 import { Dialog } from "../components/Dialog";
 import { leaveCase, useLeaveDialog } from "../components/Leave";
+import { QuickRules } from "../components/QuickRules";
 import { TopBar } from "../components/TopBar";
 import { copyText } from "../lib/clipboard";
 import { useI18n } from "../i18nContext";
@@ -17,12 +18,14 @@ interface Props {
   addBot(difficulty: Difficulty): void;
   start(): void;
   leave(): void;
+  onFullRules?(): void;
 }
 
-export function Lobby({ view, code, error, addBot, start, leave }: Props) {
+export function Lobby({ view, code, error, addBot, start, leave, onFullRules }: Props) {
   const { t } = useI18n();
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const leaving = useLeaveDialog(leaveCase(view), leave);
+  const [rulesOpener, setRulesOpener] = useState<HTMLElement | null>(null);
   const [botMenu, setBotMenu] = useState(false);
   const addBotButton = useRef<HTMLButtonElement>(null);
   const isHost = view.host === view.seat;
@@ -49,7 +52,7 @@ export function Lobby({ view, code, error, addBot, start, leave }: Props) {
 
   return (
     <main className="screen lobby">
-      <TopBar onHome={leaving.open} />
+      <TopBar onHome={leaving.open} onRules={(e) => setRulesOpener(e.currentTarget)} />
       <h1 className="screen-title">{t("lobby.title")}</h1>
 
       <section className="code-card">
@@ -125,6 +128,13 @@ export function Lobby({ view, code, error, addBot, start, leave }: Props) {
         <ErrorLine code={error} />
       </div>
       {leaving.dialog}
+      {rulesOpener && (
+        <QuickRules
+          returnTo={rulesOpener}
+          onClose={() => setRulesOpener(null)}
+          onFullRules={onFullRules}
+        />
+      )}
       {botMenu && addBotButton.current && (
         <Dialog
           title={t("lobby.addBot")}
