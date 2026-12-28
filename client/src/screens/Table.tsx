@@ -1,9 +1,10 @@
 import { cardValue, classify, isChop, type Card } from "@tien-len/rules";
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { CardBack, TableCard } from "../components/Cards";
 import { Badge, BotBadge, ErrorLine } from "../components/Common";
 import { Hand } from "../components/Hand";
 import { useLeaveDialog } from "../components/Leave";
+import { QuickRules } from "../components/QuickRules";
 import { TopBar } from "../components/TopBar";
 import { useWidth } from "../components/useWidth";
 import {
@@ -32,9 +33,40 @@ interface Props {
   practice?: { onHome(): void; hint(): Card[] | null };
 }
 
+/**
+ * Says once that an opponent is down to one card. `spokenIn` keeps it in the live region that was
+ * readable at that moment, so opening or closing the sheet does not repeat it.
+ */
+function useOneCardNews(view: StateView, sheetOpen: boolean) {
+  const { t } = useI18n();
+  const low = view.players.filter((p) => p.seat !== view.seat && p.cardCount === 1);
+  const seats = low.map((p) => p.seat).join();
+  const before = useRef(seats);
+  const [news, setNews] = useState<{ seat: number; spokenIn: "table" | "sheet" } | null>(null);
+
+  useEffect(() => {
+    const known = before.current.split(",");
+    before.current = seats;
+    const fresh = seats.split(",").find((seat) => seat !== "" && !known.includes(seat));
+    if (fresh !== undefined) {
+      setNews({ seat: Number(fresh), spokenIn: sheetOpen ? "sheet" : "table" });
+    }
+  }, [seats, sheetOpen]);
+
+  const player = low.find((p) => p.seat === news?.seat);
+  const text = player ? t("table.oneCardNews", { name: player.name }) : "";
+  return {
+    table: news?.spokenIn === "table" ? text : "",
+    sheet: news?.spokenIn === "sheet" ? text : "",
+    clear: () => setNews(null),
+  };
+}
+
 export function Table({ view, error, play, pass, practice }: Props) {
   const { t } = useI18n();
   const leaving = useLeaveDialog(practice ? "practice" : "playing", practice?.onHome);
+  const [rulesOpener, setRulesOpener] = useState<HTMLElement | null>(null);
+  const news = useOneCardNews(view, rulesOpener !== null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   /** The hinted play; null when none was asked for, empty when only passing is left. */
   const [hint, setHint] = useState<Card[] | null>(null);
@@ -86,7 +118,16 @@ export function Table({ view, error, play, pass, practice }: Props) {
 
   return (
     <main className="screen table-screen">
-      <TopBar onHome={leaving.open} />
+      <TopBar
+        onHome={leaving.open}
+        onRules={(e) => {
+          news.clear();
+          setRulesOpener(e.currentTarget);
+        }}
+      />
+      <p className="sr-only" role="status">
+        {news.table}
+      </p>
       <Opponents view={view} />
 
       <section className="felt" aria-label={t("app.name")}>
@@ -174,6 +215,13 @@ export function Table({ view, error, play, pass, practice }: Props) {
         <ErrorLine code={error} />
       </section>
       {leaving.dialog}
+      {rulesOpener && (
+        <QuickRules
+          returnTo={rulesOpener}
+          onClose={() => setRulesOpener(null)}
+          status={{ turn: turnText, mine: myTurn, news: news.sheet }}
+        />
+      )}
     </main>
   );
 }
@@ -204,13 +252,29 @@ function Opponent({ player, view }: { player: PlayerView; view: StateView }) {
   const { t } = useI18n();
   const turn = view.whoseTurn === player.seat;
   const out = view.finishOrder.includes(player.seat);
-  const countKey: MessageKey = player.cardCount === 1 ? "table.cardsOne" : "table.cardsMany";
+  const low = player.cardCount === 1;
   return (
-    <li className="opponent" aria-current={turn ? "true" : undefined} data-turn={turn || undefined}>
+    <li
+      className="opponent"
+      aria-current={turn ? "true" : undefined}
+      data-turn={turn || undefined}
+      data-low={low || undefined}
+    >
       <span className="opponent-name">{player.name}</span>
       <span className="opponent-count">
-        <CardBack />
-        {t(countKey, { count: player.cardCount })}
+        {low ? (
+          <>
+            <svg className="low-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2 1 22h22ZM11 9h2v6h-2Zm0 8h2v2h-2Z" />
+            </svg>
+            {t("table.oneCardLeft")}
+          </>
+        ) : (
+          <>
+            <CardBack />
+            {t("table.cardsMany", { count: player.cardCount })}
+          </>
+        )}
       </span>
       <span className="badges">
         {player.bot && <BotBadge difficulty={player.difficulty} />}

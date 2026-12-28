@@ -826,7 +826,7 @@ describe("Table", () => {
     const items = screen.getAllByRole("listitem").filter((li) => li.classList.contains("opponent"));
     expect(items).toHaveLength(2);
     const byName = (n: string) => items.find((li) => li.textContent?.includes(n)) as HTMLElement;
-    expect(within(byName("P1")).getByText("1 card")).toBeTruthy();
+    expect(within(byName("P1")).getByText("1 card left!")).toBeTruthy();
     expect(within(byName("P1")).getByText("Passed")).toBeTruthy();
     expect(within(byName("P1")).getByText("Disconnected")).toBeTruthy();
     expect(within(byName("P2")).getByText("Bot · Easy")).toBeTruthy();

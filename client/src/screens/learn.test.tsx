@@ -23,7 +23,7 @@ describe("Rules", () => {
     (lang) => {
       const { container } = show(<Rules onHome={vi.fn()} onTutorial={vi.fn()} />, lang);
       expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-      expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(9);
+      expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(10);
       expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(6);
       const figures = [...container.querySelectorAll("figure")];
       expect(figures.length).toBe(12);
@@ -32,6 +32,19 @@ describe("Rules", () => {
       expect(pair).toBe(lang === "en" ? "Pair: 7♠ 7♥" : "Đôi: 7♠ 7♥");
     },
   );
+
+  it.each([
+    ["en", "Quick start", /also called Thirteen.*not the rummy game 3-13/],
+    ["vi", "Tóm tắt nhanh", /còn gọi là Thirteen.*không phải.*3-13/],
+  ] as const)("starts with a summary of at most 5 lines (%s)", (lang, title, thirteen) => {
+    show(<Rules onHome={vi.fn()} onTutorial={vi.fn()} />, lang);
+    const first = screen.getAllByRole("heading", { level: 2 })[0]!;
+    expect(first.textContent).toBe(title);
+    const lines = within(first.closest("section")!).getAllByRole("listitem");
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.length).toBeLessThanOrEqual(5);
+    expect(screen.getByText(thirteen)).toBeTruthy();
+  });
 
   it("ends with a way into the tutorial", () => {
     const onTutorial = vi.fn();
@@ -161,6 +174,29 @@ describe("Practice", () => {
     expect(screen.queryByText("Room scoreboard")).toBeNull();
     press("Play Again");
     expect(screen.getByRole("group", { name: "Your hand" })).toBeTruthy();
+  });
+
+  it("has the quick rules, with the full rules only once the game is over", () => {
+    const onFullRules = vi.fn();
+    show(<Practice onHome={vi.fn()} onFullRules={onFullRules} rand={seededRandomInt(4)} />);
+    press("Rules");
+    expect(screen.getByRole("dialog", { name: "Rules" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Read the full rules" })).toBeNull();
+    press("Close");
+    for (let i = 0; !screen.queryByText("Game Over"); i++) {
+      if (i > 500) throw new Error("did not finish");
+      const hint = screen.queryByRole("button", { name: "Hint" }) as HTMLButtonElement | null;
+      if (!hint || hint.disabled) {
+        act(() => vi.advanceTimersByTime(1000));
+        continue;
+      }
+      fireEvent.click(hint);
+      document.querySelectorAll<HTMLElement>("[data-hinted]").forEach((c) => fireEvent.click(c));
+      press((button("Play") as HTMLButtonElement).disabled ? "Pass" : "Play");
+    }
+    press("Rules");
+    press("Read the full rules");
+    expect(onFullRules).toHaveBeenCalledOnce();
   });
 
   it("asks before leaving a game; Stay is the default and keeps the game", () => {

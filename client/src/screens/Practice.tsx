@@ -1,5 +1,6 @@
 import { isGameOver, type RandomInt } from "@tien-len/rules";
 import { useEffect, useState } from "react";
+import { QuickRules } from "../components/QuickRules";
 import { TopBar } from "../components/TopBar";
 import { localView, MY_SEAT, type LocalAction } from "../game/localView";
 import { act, botAct, browserRandomInt, startPractice, suggest } from "../game/practice";
@@ -9,14 +10,16 @@ import { Table } from "./Table";
 
 interface Props {
   onHome(): void;
+  onFullRules?(): void;
   /** Only tests pass their own. */
   rand?: RandomInt;
 }
 
 /** A game against three easy bots that runs entirely in the browser. */
-export function Practice({ onHome, rand = browserRandomInt }: Props) {
+export function Practice({ onHome, onFullRules, rand = browserRandomInt }: Props) {
   const { t } = useI18n();
   const [practice, setPractice] = useState(() => startPractice(rand));
+  const [rulesOpener, setRulesOpener] = useState<HTMLElement | null>(null);
   const { game } = practice;
   const over = isGameOver(game);
 
@@ -50,7 +53,7 @@ export function Practice({ onHome, rand = browserRandomInt }: Props) {
   const place = game.finished.indexOf(MY_SEAT) + 1;
   return (
     <main className="screen results">
-      <TopBar onHome={onHome} />
+      <TopBar onHome={onHome} onRules={(e) => setRulesOpener(e.currentTarget)} />
       <header>
         <h1 className="label">{t("results.title")}</h1>
         <p className="result-message">
@@ -78,6 +81,13 @@ export function Practice({ onHome, rand = browserRandomInt }: Props) {
           {t("practice.home")}
         </button>
       </div>
+      {rulesOpener && (
+        <QuickRules
+          returnTo={rulesOpener}
+          onClose={() => setRulesOpener(null)}
+          onFullRules={onFullRules}
+        />
+      )}
     </main>
   );
 }

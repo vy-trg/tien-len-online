@@ -122,6 +122,25 @@ h2 {
   cursor: pointer;
 }
 
+.top-bar-tools {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.rules-button {
+  justify-content: center;
+  font-size: 1.25rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .bar-button svg {
   width: 1.35rem;
   height: 1.35rem;
@@ -582,6 +601,172 @@ input[aria-invalid="true"] {
   gap: 0.5rem;
 }
 
+/* ---------- quick rules sheet ---------- */
+
+.backdrop[data-sheet] {
+  place-items: end center;
+  padding: 0;
+}
+
+.sheet {
+  gap: 0;
+  width: 100%;
+  max-height: 88dvh;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius) var(--radius) 0 0;
+  animation: sheet-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.sheet-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem 0.6rem 1rem;
+}
+
+.sheet-head h2 {
+  margin-right: auto;
+}
+
+/* Tall enough for the button, so nothing moves when it appears. */
+.sheet-status {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  height: 3.75rem;
+  padding: 0 0.75rem 0 1rem;
+  border-block: 2px solid var(--line);
+  background: var(--bg);
+  font-weight: 650;
+}
+
+.sheet-status [role="status"]:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheet-status[data-mine] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+
+.sheet-status .btn {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0 0.8rem;
+  border-color: var(--accent-ink);
+  background: var(--accent-ink);
+  color: var(--accent);
+  font-size: 1rem;
+}
+
+.sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sheet-body:focus-visible {
+  outline-offset: -3px;
+}
+
+.sheet-body > * {
+  flex: none;
+}
+
+.sheet-body section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.sheet-body h3 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.quick-combos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.75rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quick-combos p {
+  font-size: 0.875rem;
+}
+
+.quick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.chop-table {
+  width: 100%;
+  /* Columns must not grow with the card images, which are sized from the column. */
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.chop-table th,
+.chop-table td {
+  width: 50%;
+  padding: 0.5rem 0.5rem 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.chop-table th::first-letter {
+  text-transform: uppercase;
+}
+
+.chop-table ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.chop-table figcaption {
+  font-weight: 400;
+}
+
+@media (min-width: 40rem) {
+  .backdrop[data-sheet] {
+    place-items: center;
+    padding: 1rem;
+  }
+
+  .sheet {
+    width: min(100%, 36rem);
+    max-height: min(44rem, 100dvh - 2rem);
+    border-radius: var(--radius);
+    animation: none;
+  }
+}
+
 /* ---------- table ---------- */
 
 .table-screen {
@@ -612,6 +797,49 @@ input[aria-invalid="true"] {
   box-shadow: 0 0 0 2px var(--accent);
 }
 
+.opponent[data-low] {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.opponent[data-low] .opponent-count {
+  gap: 0.2rem;
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.low-icon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  fill: currentColor;
+  fill-rule: evenodd;
+  animation: low-pop 0.5s ease-out;
+}
+
+/* Three boxes side by side leave little room for the warning. */
+@media (max-width: 359px) {
+  .opponent {
+    padding-inline: 0.35rem;
+  }
+
+  .opponent[data-low] .opponent-count {
+    gap: 0.15rem;
+    font-size: 0.75rem;
+  }
+
+  .low-icon {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+}
+
+@keyframes low-pop {
+  50% {
+    transform: scale(1.4);
+  }
+}
+
 .opponent-name {
   overflow: hidden;
   font-weight: 700;
@@ -623,6 +851,8 @@ input[aria-invalid="true"] {
   display: flex;
   align-items: center;
   gap: 0.35rem;
+  /* The height of a card back, which the one-card warning replaces. */
+  min-height: 1.4rem;
   font-size: 0.8125rem;
   white-space: nowrap;
 }

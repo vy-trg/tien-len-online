@@ -1,21 +1,21 @@
-import { cardValue, type Card } from "@tien-len/rules";
-import type { CSSProperties, ReactNode } from "react";
-import { TableCard } from "../components/Cards";
+import type { ReactNode } from "react";
+import { Figure } from "../components/Figure";
 import { TopBar } from "../components/TopBar";
-import { useWidth } from "../components/useWidth";
-import { placeCards, shortCard } from "../game/hand";
+import { shortCard } from "../game/hand";
 import { BEAT_EXAMPLES, CHOP_EXAMPLES, COMBO_EXAMPLES, type Example } from "../game/rulesExamples";
 import type { MessageKey } from "../i18n";
 import { useI18n } from "../i18nContext";
 
-const CARD_WIDTH = 52;
+const QUICK_START = [1, 2, 3, 4, 5];
 
 interface Props {
+  /** Home, or back to the room when `inRoom`. */
   onHome(): void;
-  onTutorial(): void;
+  onTutorial?(): void;
+  inRoom?: boolean;
 }
 
-export function Rules({ onHome, onTutorial }: Props) {
+export function Rules({ onHome, onTutorial, inRoom }: Props) {
   const { t } = useI18n();
 
   /** "Pair: 7♠ 7♥" */
@@ -28,8 +28,18 @@ export function Rules({ onHome, onTutorial }: Props) {
 
   return (
     <main className="screen rules">
-      <TopBar onHome={onHome} />
+      <TopBar onHome={onHome} toRoom={inRoom} />
       <h1 className="screen-title">{t("rules.title")}</h1>
+
+      <section>
+        <h2>{t("rules.quickStart.title")}</h2>
+        <ul className="quick-list">
+          {QUICK_START.map((n) => (
+            <li key={n}>{t(`rules.quickStart.${n}` as MessageKey)}</li>
+          ))}
+        </ul>
+      </section>
+      <p>{t("rules.thirteen")}</p>
 
       <Section name="goal" lines={2} />
       <Section name="order" lines={2} />
@@ -72,9 +82,11 @@ export function Rules({ onHome, onTutorial }: Props) {
         <p>{t("home.noMoney")}</p>
       </section>
 
-      <button type="button" className="btn btn-primary" onClick={onTutorial}>
-        {t("home.tutorial")}
-      </button>
+      {onTutorial && (
+        <button type="button" className="btn btn-primary" onClick={onTutorial}>
+          {t("home.tutorial")}
+        </button>
+      )}
     </main>
   );
 }
@@ -98,29 +110,5 @@ function Section({
       ))}
       {children}
     </section>
-  );
-}
-
-/** Card images with a caption that names every card, so the images themselves are hidden. */
-function Figure({ rows, caption }: { rows: readonly (readonly Card[])[]; caption: string }) {
-  const [ref, width] = useWidth();
-  return (
-    <figure className="example">
-      <div
-        ref={ref}
-        className="example-rows"
-        aria-hidden="true"
-        style={{ "--card-w": `${CARD_WIDTH}px` } as CSSProperties}
-      >
-        {rows.map((cards, i) => (
-          <div key={i} className="example-cards">
-            {placeCards(cards, width, CARD_WIDTH).map(({ card, offset }) => (
-              <TableCard key={cardValue(card)} card={card} offset={offset} />
-            ))}
-          </div>
-        ))}
-      </div>
-      <figcaption>{caption}</figcaption>
-    </figure>
   );
 }

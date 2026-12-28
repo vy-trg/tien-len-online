@@ -4,19 +4,40 @@ import { LanguageToggle } from "./Common";
 
 interface Props {
   onHome(event: MouseEvent<HTMLElement>): void;
+  /** Shows the ? button. */
+  onRules?(event: MouseEvent<HTMLElement>): void;
+  /** The first button goes back to the room instead of Home. */
+  toRoom?: boolean;
 }
 
-export function TopBar({ onHome }: Props) {
+export function TopBar({ onHome, onRules, toRoom }: Props) {
   const { t } = useI18n();
   return (
     <div className="top-bar">
       <button type="button" className="bar-button" onClick={onHome}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-6h4v6" />
+          <path
+            d={
+              toRoom ? "M19 12H5m6-7-7 7 7 7" : "M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-6h4v6"
+            }
+          />
         </svg>
-        {t("nav.home")}
+        {t(toRoom ? "nav.room" : "nav.home")}
       </button>
-      <LanguageToggle />
+      <div className="top-bar-tools">
+        {onRules && (
+          <button
+            type="button"
+            className="bar-button rules-button"
+            aria-label={t("quick.title")}
+            aria-haspopup="dialog"
+            onClick={onRules}
+          >
+            ?
+          </button>
+        )}
+        <LanguageToggle />
+      </div>
     </div>
   );
 }

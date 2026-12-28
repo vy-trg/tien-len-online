@@ -68,6 +68,88 @@ describe("App", () => {
     expect(socket.eventsOf("room:rejoin")[0]?.payload).toEqual({ code: "ABCDE", seatToken: "t" });
   });
 
+  describe("quick rules in a room", () => {
+    const playing: StateView = {
+      ...lobbyView,
+      phase: "playing",
+      gameId: "room:1",
+      players: [0, 1].map((seat) => ({
+        seat,
+        name: `P${seat}`,
+        cardCount: 2,
+        bot: false,
+        difficulty: null,
+        left: false,
+        score: 0,
+      })),
+      hand: [
+        { rank: 5, suit: 0 },
+        { rank: 9, suit: 1 },
+      ],
+      whoseTurn: 1,
+    };
+    const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+    async function seated(first: StateView) {
+      localStorage.setItem("tienlen.session", JSON.stringify({ code: "ABCDE", seatToken: "t" }));
+      const { socket } = setup();
+      await act(async () => socket.fire("state", first));
+      return socket;
+    }
+
+    it("the game goes on behind the sheet: selection, socket and seat are untouched", async () => {
+      const socket = await seated(playing);
+      press("5 of spades");
+      const sent = socket.emitted.length;
+      press("Rules");
+      expect(screen.getByRole("dialog", { name: "Rules" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Read the full rules" })).toBeNull();
+
+      const played: StateView = {
+        ...playing,
+        table: { seat: 1, cards: [{ rank: 4, suit: 2 }], chop: false },
+        whoseTurn: 0,
+      };
+      act(() => socket.fire("state", played));
+      expect(screen.getByRole("img", { name: "4 of diamonds" })).toBeTruthy();
+      press("Back to the game");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      const five = screen.getByRole("button", { name: "5 of spades" });
+      expect(five.getAttribute("aria-pressed")).toBe("true");
+      expect(socket.emitted).toHaveLength(sent);
+      expect(socket.disconnectCalls).toBe(0);
+    });
+
+    it("the full rules keep the seat, lead back to the lobby, and give way to a new game", async () => {
+      const socket = await seated(lobbyView);
+      const sent = socket.emitted.length;
+      const open = () => {
+        press("Rules");
+        press("Read the full rules");
+        expect(screen.getByRole("heading", { level: 1, name: "How to play" })).toBeTruthy();
+      };
+      open();
+      // The tutorial would leave the room.
+      expect(screen.queryByRole("button", { name: "Learn with a tutorial" })).toBeNull();
+      press("Back to the room");
+      expect(screen.getByTestId("room-code")).toBeTruthy();
+      open();
+      act(() => socket.fire("state", playing));
+      expect(screen.getByRole("group", { name: "Your hand" })).toBeTruthy();
+      act(() =>
+        socket.fire("state", {
+          ...playing,
+          phase: "finished",
+          whoseTurn: null,
+          finishOrder: [1, 0],
+        }),
+      );
+      expect(screen.getByText("Game Over")).toBeTruthy();
+      expect(socket.emitted).toHaveLength(sent);
+      expect(socket.disconnectCalls).toBe(0);
+    });
+  });
+
   it("offers a manual reconnect when the seat was opened somewhere else", () => {
     const { socket } = setup();
     act(() => socket.dropNow("io server disconnect"));
