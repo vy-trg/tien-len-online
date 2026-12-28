@@ -36,6 +36,12 @@ export async function waitFor(cond: () => boolean, what: string, ms = 5000) {
 
 export const last = (c: Pick<Client, "states">) => c.states.at(-1) as StateView;
 
+/** What must be the same before and after a restart: everything but the time left in the turn. */
+export const lasting = (c: Pick<Client, "states">) => {
+  const { clock, ...view } = last(c);
+  return { ...view, totalMs: clock?.totalMs };
+};
+
 const isTurnOf = (c: Pick<Client, "states">) =>
   last(c).phase === "playing" && last(c).whoseTurn === last(c).seat;
 
@@ -170,7 +176,7 @@ export function createHarness(options: Partial<AppOptions> = {}) {
       for (const room of app.rooms.all()) {
         app.rooms.remove(room.code); // a bot turn already queued now does nothing
         await room.idle();
-        clearTimeout(room.botTimer); // after idle: a running move may have armed a new timer
+        room.stopTimers(); // after idle: a running move may have armed a new timer
       }
     },
     async stop() {

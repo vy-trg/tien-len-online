@@ -1,5 +1,5 @@
 import type { Card } from "@tien-len/rules";
-import type { Difficulty, GameStats, RoomState } from "./events";
+import type { AutoMove, Difficulty, GameStats, RoomState, TurnSeconds } from "./events";
 
 export interface PlayerView {
   seat: number;
@@ -14,7 +14,15 @@ export interface PlayerView {
   score: number;
 }
 
-export interface StateView {
+/** What the log does not hold. Durations, never clock times: phone clocks differ. */
+export interface LiveView {
+  /** The current turn's time; null for bots, without a timer and between games. */
+  clock: { remainingMs: number; totalMs: number } | null;
+  /** Who paused the game, and the time left until it resumes by itself. */
+  pause: { seat: number; remainingMs: number } | null;
+}
+
+export interface StateView extends LiveView {
   phase: RoomState["phase"];
   /** Identifies one game: changes when the room plays again. */
   gameId: string;
@@ -34,6 +42,10 @@ export interface StateView {
   requiredCard: Card | null;
   /** The viewer's own numbers for the current or just finished game; null in the lobby. */
   myStats: GameStats | null;
+  /** Time per turn; null when the timer is off. */
+  turnSeconds: TurnSeconds | null;
+  /** What the server did when the viewer's time ran out, until the viewer moves again. */
+  myAuto: AutoMove | null;
 }
 
 export function viewFor(
@@ -41,6 +53,7 @@ export function viewFor(
   seat: number,
   disconnected: readonly number[] = [],
   roomId = "",
+  live: LiveView = { clock: null, pause: null },
 ): StateView {
   const game = state.game;
   const over = game !== null && game.finished.length >= game.seats;
@@ -68,5 +81,8 @@ export function viewFor(
     finishOrder: [...(game?.finished ?? [])],
     requiredCard: game && game.whoseTurn === seat ? game.requiredCard : null,
     myStats: state.stats[seat] ?? null,
+    turnSeconds: state.turnSeconds ?? null,
+    myAuto: state.autoMoves?.[seat] ?? null,
+    ...live,
   };
 }

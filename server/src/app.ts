@@ -156,13 +156,13 @@ export function createApp(options: AppOptions): App {
       if (lock.held && !stopping) {
         active = true;
         console.log(`Active: recovered ${rooms.size} room(s)`);
-        handlers.resumeBots();
+        handlers.resumeTimers();
       }
       await Promise.race([lock.lost, closed]);
       if (!signal.aborted) {
         console.error("[lock] lost the instance lock, no longer active");
         active = false;
-        handlers.stopBots();
+        handlers.stopTimers();
         rooms.clear();
         handlers.dropConnections();
       }
@@ -176,7 +176,7 @@ export function createApp(options: AppOptions): App {
   async function shutDown(): Promise<void> {
     active = false;
     clearInterval(sweeper);
-    handlers.stopBots();
+    handlers.stopTimers();
     await handlers.drain();
     await io.close(); // also closes httpServer
     closing.abort();

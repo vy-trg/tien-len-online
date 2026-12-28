@@ -8,20 +8,30 @@ import { chooseBotMove } from "./game/bots/index";
 import { toBotView } from "./game/bots/view";
 import {
   decideAddBot,
+  decideAuto,
   decideJoin,
   decideLeave,
   decidePass,
   decidePlay,
   decideRestart,
+  decideSetTimer,
   decideStart,
   type Decision,
 } from "./game/decide";
-import { applyEvent, replay, seatsAfterLeave, type GameEvent, type RoomState } from "./game/events";
+import {
+  applyEvent,
+  DEFAULT_TURN_SECONDS,
+  replay,
+  seatsAfterLeave,
+  TURN_SECONDS,
+  type GameEvent,
+  type RoomState,
+} from "./game/events";
 import { generateRoomCode } from "./game/roomCode";
 import { cryptoRandomInt, type RandomInt } from "./game/shuffle";
-import { viewFor } from "./game/view";
+import { viewFor, type LiveView } from "./game/view";
 import { TokenBucket } from "./rateLimit";
-import { createRoom, type Room, type RoomRegistry } from "./rooms";
+import { createRoom, type Pause, type Room, type RoomRegistry, type TurnClock } from "./rooms";
 
 export interface SocketData {
   code?: string;
@@ -39,17 +49,25 @@ export interface Deps {
   botDelayMs?: () => number;
 }
 
-/** Wait before a bot tries again after a database error. */
-const BOT_RETRY_MS = 2000;
+/** Wait before a bot move or an automatic play is tried again after a database error. */
+const RETRY_MS = 2000;
+/** Extra time for a play that was sent in time but is still on its way. */
+const NETWORK_GRACE_MS = 1000;
+/** The least a player gets when a stopped clock goes on. */
+const MIN_RESUME_MS = 10_000;
+const PAUSE_MS = 5 * 60_000;
+/** How long a pause outlives the connection of the player who paused. */
+const PAUSE_AWAY_MS = 30_000;
+const MAX_PAUSES = 3;
 
 /** A human-feeling pause: 600-900 ms. */
 export const botDelayMs = (rand: RandomInt = cryptoRandomInt): number => 600 + rand(301);
 
 export interface SocketHandlers {
-  /** Schedules the bot of every room where it is a bot's turn (used after recovery). */
-  resumeBots(): void;
-  /** Cancels pending bot moves; none are scheduled while the instance is not active. */
-  stopBots(): void;
+  /** Starts what every room is waiting for: a bot or a turn clock (used after recovery). */
+  resumeTimers(): void;
+  /** Cancels all room timers; none are started while the instance is not active. */
+  stopTimers(): void;
   /** Resolves once all work accepted so far is finished. */
   drain(): Promise<void>;
   /** Closes every connection so that clients reconnect and rejoin by themselves. */
@@ -79,6 +97,10 @@ const schemas = {
   "room:rejoin": z.strictObject({ code: z.string().max(32), seatToken: z.string().max(128) }),
   "room:addBot": z.strictObject({ difficulty: z.enum(["easy", "medium", "hard"]) }),
   "room:leave": z.object({}).nullish(),
+  "room:setTimer": z.strictObject({ seconds: z.literal([...TURN_SECONDS, null]) }),
+  "room:sync": z.object({}).nullish(),
+  "game:pause": z.object({}).nullish(),
+  "game:resume": z.object({}).nullish(),
 } as const;
 
 type EventName = keyof typeof schemas;
@@ -126,17 +148,131 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       .filter((p) => !p.bot && !p.left && !room.sockets.has(p.seat))
       .map((p) => p.seat);
 
+  const timeLeft = ({ leftMs, startedAt }: TurnClock): number =>
+    startedAt === null ? leftMs : Math.max(0, leftMs - (now() - startedAt));
+
+  const pauseEnd = ({ endsAt, awayEndsAt }: Pause): number =>
+    Math.min(endsAt, awayEndsAt ?? Infinity);
+
+  function live({ clock, pause }: Room): LiveView {
+    return {
+      clock: clock ? { remainingMs: timeLeft(clock), totalMs: clock.totalMs } : null,
+      pause: pause ? { seat: pause.seat, remainingMs: Math.max(0, pauseEnd(pause) - now()) } : null,
+    };
+  }
+
+  function sendState(room: Room, seat: number, socket: Socket): void {
+    const view = viewFor(room.state, seat, disconnectedSeats(room), room.gameId, live(room));
+    socket.emit("state", view);
+  }
+
   async function broadcast(room: Room): Promise<void> {
-    const disconnected = disconnectedSeats(room);
-    for (const [seat, socket] of room.sockets) {
-      socket.emit("state", viewFor(room.state, seat, disconnected, room.gameId));
+    for (const [seat, socket] of room.sockets) sendState(room, seat, socket);
+  }
+
+  const isServed = (room: Room): boolean => isActive() && rooms.get(room.code) === room;
+
+  /**
+   * Makes the timers match the room. Called inside the room queue after anything they depend on
+   * changed: the turn, a pause, or who is connected.
+   */
+  function syncTimers(room: Room): void {
+    scheduleBot(room);
+    syncClock(room);
+  }
+
+  /** The clock runs on a human's turn, unless the game is paused or no human is connected. */
+  function syncClock(room: Room): void {
+    const { game, phase, turnSeconds, players } = room.state;
+    const human = game && !isGameOver(game) && !players[game.whoseTurn]?.bot;
+    if (!isServed(room) || phase !== "playing" || !turnSeconds || !human) {
+      clearTimeout(room.clockTimer);
+      room.clock = undefined;
+      return;
     }
+    const totalMs = turnSeconds * 1000;
+    const known = room.clock?.turn === room.nextSeq ? room.clock : undefined;
+    const run = !room.pause && room.sockets.size > 0;
+    if (known && run === (known.startedAt !== null)) return;
+
+    clearTimeout(room.clockTimer);
+    const left = known ? timeLeft(known) : totalMs;
+    const clock: TurnClock = {
+      turn: room.nextSeq,
+      totalMs,
+      leftMs: run ? Math.max(left, MIN_RESUME_MS) : left,
+      startedAt: run ? now() : null,
+    };
+    room.clock = clock;
+    if (run) armTimeout(room, clock, clock.leftMs + NETWORK_GRACE_MS);
+  }
+
+  function armTimeout(room: Room, clock: TurnClock, ms: number): void {
+    room.clockTimer = setTimeout(() => {
+      track(
+        room.run(() => timeUp(room, clock)),
+        (err) => {
+          console.error("[timer]", err);
+          if (isServed(room) && room.clock === clock) armTimeout(room, clock, RETRY_MS);
+        },
+      );
+    }, ms);
+  }
+
+  /** Moves for a player whose time ran out, unless a play or a pause came first. */
+  async function timeUp(room: Room, clock: TurnClock): Promise<void> {
+    if (!isServed(room) || room.clock !== clock) return;
+    const decision = decideAuto(room.state);
+    if (!decision.ok) return console.error("[timer] no automatic move", decision.code);
+    if (!(await commit(room, decision.events))) return console.error("[timer] conflict");
+    await broadcast(room);
+    const [event] = decision.events;
+    if (event?.type !== "Played" && event?.type !== "Passed") return;
+    const cards = event.type === "Played" ? event.payload.cards : null;
+    for (const socket of room.sockets.values()) {
+      socket.emit("turn:auto", { seat: event.payload.seat, cards });
+    }
+  }
+
+  /** Starts, changes or (with undefined) ends the pause. Called inside the room queue. */
+  function setPause(room: Room, pause: Pause | undefined): void {
+    clearTimeout(room.pauseTimer);
+    room.pause = isServed(room) ? pause : undefined;
+    // Several pauses in a row can take longer than the idle limit, but the room is in use.
+    room.lastActivity = now();
+    if (room.pause) {
+      clearTimeout(room.botTimer);
+      room.botTimer = undefined;
+      room.pauseTimer = setTimeout(
+        () => {
+          track(
+            room.run(async () => {
+              if (!isServed(room) || room.pause !== pause) return;
+              setPause(room, undefined);
+              await broadcast(room);
+            }),
+            (err) => console.error("[pause]", err),
+          );
+        },
+        pauseEnd(room.pause) - now(),
+      );
+    }
+    syncTimers(room);
+  }
+
+  /** The player who paused has a limited time to come back. */
+  function connectionChanged(room: Room, seat: number): void {
+    if (room.pause?.seat === seat) {
+      const awayEndsAt = room.sockets.has(seat) ? null : now() + PAUSE_AWAY_MS;
+      setPause(room, { ...room.pause, awayEndsAt });
+    }
+    syncTimers(room);
   }
 
   /** If it is a bot's turn, queues its move after a short delay. Called inside the room queue. */
   function scheduleBot(room: Room, delayMs?: number): void {
     const game = room.state.game;
-    if (!isActive() || rooms.get(room.code) !== room) return;
+    if (!isServed(room) || room.pause) return;
     if (room.botTimer || room.state.phase !== "playing" || !game) return;
     if (isGameOver(game)) return;
     const seat = game.whoseTurn;
@@ -147,7 +283,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
         room.run(() => botTurn(room, seat)),
         (err) => {
           console.error("[bot]", err);
-          scheduleBot(room, BOT_RETRY_MS);
+          scheduleBot(room, RETRY_MS);
         },
       );
     }, delayMs ?? botDelay());
@@ -156,7 +292,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
   async function botTurn(room: Room, seat: number): Promise<void> {
     const { state } = room;
     const game = state.game;
-    if (!isActive() || rooms.get(room.code) !== room) return;
+    if (!isServed(room) || room.pause) return;
     if (state.phase !== "playing" || !game || game.whoseTurn !== seat) return;
     const player = state.players[seat];
     if (!player?.bot) return;
@@ -179,8 +315,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
     const seated = [...room.sockets];
     room.state = replay(events);
     room.nextSeq = events.length;
-    clearTimeout(room.botTimer);
-    room.botTimer = undefined;
+    room.stopTimers();
 
     // Seat numbers may have changed, so find each player again by their token.
     room.sockets.clear();
@@ -199,7 +334,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       for (const socket of room.sockets.values()) dropConnection(socket);
       return;
     }
-    scheduleBot(room);
+    syncTimers(room);
     await broadcast(room);
   }
 
@@ -216,7 +351,8 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
     room.state = events.reduce(applyEvent, room.state);
     room.nextSeq = result.nextSeq;
     room.lastActivity = now();
-    scheduleBot(room);
+    if (events.some((e) => e.type === "GameStarted")) room.pausesUsed.clear();
+    syncTimers(room);
     return true;
   }
 
@@ -277,7 +413,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       try {
         const seatToken = randomBytes(32).toString("hex");
         const events: GameEvent[] = [
-          { type: "GameCreated", payload: {} },
+          { type: "GameCreated", payload: { turnSeconds: DEFAULT_TURN_SECONDS } },
           {
             type: "PlayerJoined",
             payload: { seat: 0, name: p.name, tokenHash: sha256(seatToken) },
@@ -343,6 +479,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
           oldData.seat = undefined;
           old.disconnect(true);
         }
+        connectionChanged(room, seat);
         ack?.({ ok: true, seat });
         await broadcast(room);
       });
@@ -385,7 +522,6 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
         ack?.({ ok: true });
 
         if (room.state.players.every((p) => p.bot || p.left)) {
-          clearTimeout(room.botTimer);
           rooms.remove(room.code);
           return;
         }
@@ -395,6 +531,55 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
 
     on("room:addBot", (p: z.infer<(typeof schemas)["room:addBot"]>, ack) =>
       act(ack, (room, seat) => decideAddBot(room.state, seat, p.difficulty)),
+    );
+
+    on("room:setTimer", (p: z.infer<(typeof schemas)["room:setTimer"]>, ack) =>
+      act(ack, (room, seat) => decideSetTimer(room.state, seat, p.seconds)),
+    );
+
+    /** Runs `job` in the queue of the socket's own room, for what is not in the event log. */
+    async function inOwnRoom(ack: Ack | undefined, job: (room: Room, seat: number) => void) {
+      if (data.code === undefined || data.seat === undefined) return fail(ack, "NOT_IN_ROOM");
+      const room = rooms.get(data.code);
+      if (!room) return fail(ack, "ROOM_NOT_FOUND");
+      const seat = data.seat;
+      await inRoom(room, ack, async () => job(room, seat));
+    }
+
+    // For a phone that was asleep: what it received before may be out of date.
+    on("room:sync", (_p, ack) =>
+      inOwnRoom(ack, (room, seat) => {
+        sendState(room, seat, socket);
+        ack?.({ ok: true });
+      }),
+    );
+
+    on("game:pause", (_p, ack) =>
+      inOwnRoom(ack, (room, seat) => {
+        const { phase, game } = room.state;
+        if (phase !== "playing" || !game) return fail(ack, "GAME_NOT_PLAYING");
+        if (room.pause) return fail(ack, "GAME_PAUSED");
+        if (game.finished.includes(seat)) return fail(ack, "PAUSE_NOT_ALLOWED");
+        const used = room.pausesUsed.get(seat) ?? 0;
+        if (used >= MAX_PAUSES) return fail(ack, "PAUSE_LIMIT");
+        room.pausesUsed.set(seat, used + 1);
+        setPause(room, { seat, endsAt: now() + PAUSE_MS, awayEndsAt: null });
+        // The disconnect may have been handled while this request waited in the queue.
+        if (!room.sockets.has(seat)) connectionChanged(room, seat);
+        ack?.({ ok: true });
+        void broadcast(room);
+      }),
+    );
+
+    on("game:resume", (_p, ack) =>
+      inOwnRoom(ack, (room, seat) => {
+        // Not an error: it may have ended by itself a moment ago.
+        if (!room.pause) return ack?.({ ok: true });
+        if (room.pause.seat !== seat) return fail(ack, "NOT_YOUR_PAUSE");
+        setPause(room, undefined);
+        ack?.({ ok: true });
+        void broadcast(room);
+      }),
     );
 
     on("game:again", (_p, ack) => act(ack, (room, seat) => decideRestart(room.state, seat, rand)));
@@ -409,29 +594,35 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
           const seat = data.seat;
           if (seat === undefined || room.sockets.get(seat) !== socket) return;
           room.sockets.delete(seat);
+          connectionChanged(room, seat);
           await broadcast(room);
         }),
         (err) => console.error("[disconnect]", err),
       );
     });
 
+    const unlessPaused = (room: Room, decision: Decision): Decision =>
+      room.pause ? { ok: false, code: "GAME_PAUSED" } : decision;
+
     on("game:start", (_p, ack) => act(ack, (room, seat) => decideStart(room.state, seat, rand)));
 
     on("game:play", (p: z.infer<(typeof schemas)["game:play"]>, ack) =>
-      act(ack, (room, seat) => decidePlay(room.state, seat, p.cards as never)),
+      act(ack, (room, seat) => unlessPaused(room, decidePlay(room.state, seat, p.cards as never))),
     );
 
-    on("game:pass", (_p, ack) => act(ack, (room, seat) => decidePass(room.state, seat)));
+    on("game:pass", (_p, ack) =>
+      act(ack, (room, seat) => unlessPaused(room, decidePass(room.state, seat))),
+    );
   }
 
   io.on("connection", onConnection);
 
   return {
-    resumeBots() {
-      for (const room of rooms.all()) scheduleBot(room);
+    resumeTimers() {
+      for (const room of rooms.all()) syncTimers(room);
     },
-    stopBots() {
-      for (const room of rooms.all()) clearTimeout(room.botTimer);
+    stopTimers() {
+      for (const room of rooms.all()) room.stopTimers();
     },
     async drain() {
       await Promise.all([...inFlight, ...rooms.all().map((room) => room.idle())]);

@@ -6,6 +6,7 @@ import {
   emit,
   killLockConnection,
   last,
+  lasting,
   playUntil,
   waitFor,
   type Client,
@@ -53,7 +54,7 @@ describe("two instances on one database", () => {
     const one = instance();
     await one.start();
     const [a, b] = await midGame(one);
-    const before = [last(a), last(b)];
+    const before = [lasting(a), lasting(b)];
 
     const two = instance();
     await two.start({}, { wait: false });
@@ -77,7 +78,7 @@ describe("two instances on one database", () => {
     const a2 = await two.rejoin(a.code, a.seatToken);
     const b2 = await two.rejoin(b.code, b.seatToken);
     await waitFor(() => [a2, b2].every((c) => last(c)?.disconnected.length === 0), "both back");
-    expect([last(a2), last(b2)]).toEqual(before);
+    expect([lasting(a2), lasting(b2)]).toEqual(before);
     await playUntil([a2, b2], () => [a2, b2].every((c) => last(c).phase === "finished"));
     const room = two.app.rooms.get(a.code)!;
     expect(replay(await two.store.load(room.gameId))).toEqual(room.state);
@@ -132,7 +133,7 @@ describe("losing the lock connection", () => {
     const h = instance();
     await h.start();
     const [a, b] = await midGame(h);
-    const before = [last(a), last(b)];
+    const before = [lasting(a), lasting(b)];
     const oldRoom = h.app.rooms.get(a.code)!;
     const reasons: string[] = [];
     a.socket.on("disconnect", (reason) => reasons.push(reason));
@@ -152,7 +153,7 @@ describe("losing the lock connection", () => {
     const a2 = await h.rejoin(a.code, a.seatToken);
     const b2 = await h.rejoin(b.code, b.seatToken);
     await waitFor(() => [a2, b2].every((c) => last(c)?.disconnected.length === 0), "both back");
-    expect([last(a2), last(b2)]).toEqual(before);
+    expect([lasting(a2), lasting(b2)]).toEqual(before);
     await playUntil([a2, b2], () => last(a2).phase === "finished");
   }, 45_000);
 
@@ -263,6 +264,29 @@ describe("a database error on a bot's turn", () => {
     const { nextSeq } = h.app.rooms.get(a.code)!;
     vi.spyOn(h.pool, "connect").mockRejectedValueOnce(new Error("connection lost") as never);
     await waitFor(() => h.app.rooms.get(a.code)!.nextSeq > nextSeq, "the bot's move");
+  }, 45_000);
+});
+
+describe("a paused game", () => {
+  it("goes on without the pause, at full time, after the lock was lost", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const h = instance({ lockCheckMs: 20 });
+    await h.start();
+    const [a] = await midGame(h);
+    expect(await emit(a.socket, "game:pause")).toMatchObject({ ok: true });
+    const paused = h.app.rooms.get(a.code)!;
+    expect(paused.pauseTimer).toBeDefined();
+
+    await killLockConnection(h.pool);
+    await waitFor(() => !h.app.active, "the lock to be lost");
+    expect(paused.pauseTimer).toBeUndefined();
+    expect(paused.clockTimer).toBeUndefined();
+    await waitFor(() => h.app.active, "the lock to be back");
+    const a2 = await h.rejoin(a.code, a.seatToken);
+    expect(a2.res).toMatchObject({ ok: true });
+    await waitFor(() => a2.states.length > 0, "state");
+    expect(last(a2).pause).toBeNull();
+    expect(last(a2).clock!.remainingMs).toBeGreaterThan(25_000);
   }, 45_000);
 });
 
