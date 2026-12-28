@@ -1,5 +1,6 @@
 import {
   applyAction,
+  cardValue,
   fullDeck,
   isGameOver,
   laterGameLeader,
@@ -8,7 +9,13 @@ import {
 } from "@tien-len/rules";
 import type { ErrorCode } from "../errors";
 import { deal } from "./deal";
-import { MAX_PLAYERS, type Difficulty, type GameEvent, type RoomState } from "./events";
+import {
+  MAX_PLAYERS,
+  type Difficulty,
+  type GameEvent,
+  type RoomState,
+  type TurnSeconds,
+} from "./events";
 import { cryptoRandomInt, shuffle, type RandomInt } from "./shuffle";
 
 export type Decision = { ok: true; events: GameEvent[] } | { ok: false; code: ErrorCode };
@@ -36,6 +43,17 @@ export function decideAddBot(state: RoomState, seat: number, difficulty: Difficu
       },
     ],
   };
+}
+
+export function decideSetTimer(
+  state: RoomState,
+  seat: number,
+  seconds: TurnSeconds | null,
+): Decision {
+  if (seat !== state.host) return no("NOT_HOST");
+  if (state.phase === "playing") return no("GAME_ALREADY_STARTED");
+  if (seconds === (state.turnSeconds ?? null)) return { ok: true, events: [] };
+  return { ok: true, events: [{ type: "TimerSet", payload: { seconds } }] };
 }
 
 /**
@@ -110,14 +128,15 @@ export function decideRestart(
 function decideAction(
   state: RoomState,
   action: { type: "play"; seat: number; cards: Card[] } | { type: "pass"; seat: number },
+  auto?: { auto: true },
 ): Decision {
   if (state.phase !== "playing" || !state.game) return no("GAME_NOT_PLAYING");
   const result = applyAction(state.game, action);
   if (!result.ok) return no(result.reason);
   const events: GameEvent[] = [
     action.type === "play"
-      ? { type: "Played", payload: { seat: action.seat, cards: action.cards } }
-      : { type: "Passed", payload: { seat: action.seat } },
+      ? { type: "Played", payload: { seat: action.seat, cards: action.cards, ...auto } }
+      : { type: "Passed", payload: { seat: action.seat, ...auto } },
   ];
   if (isGameOver(result.state)) {
     events.push({ type: "GameFinished", payload: { finishOrder: [...result.state.finished] } });
@@ -130,3 +149,13 @@ export const decidePlay = (state: RoomState, seat: number, cards: Card[]): Decis
 
 export const decidePass = (state: RoomState, seat: number): Decision =>
   decideAction(state, { type: "pass", seat });
+
+/** The move for a player whose time ran out: pass, or lead the lowest legal single. */
+export function decideAuto(state: RoomState): Decision {
+  if (state.phase !== "playing" || !state.game) return no("GAME_NOT_PLAYING");
+  const { whoseTurn: seat, table, requiredCard, hands } = state.game;
+  if (table) return decideAction(state, { type: "pass", seat }, { auto: true });
+  const lowest = [...(hands[seat] ?? [])].sort((a, b) => cardValue(a) - cardValue(b))[0];
+  const card = requiredCard ?? lowest;
+  return decideAction(state, { type: "play", seat, cards: card ? [card] : [] }, { auto: true });
+}
