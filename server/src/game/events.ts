@@ -11,8 +11,16 @@ import {
 
 export type Difficulty = "easy" | "medium" | "hard";
 
+/** Seconds a human has for one turn. */
+export const TURN_SECONDS = [30, 45, 60] as const;
+export type TurnSeconds = (typeof TURN_SECONDS)[number];
+export const DEFAULT_TURN_SECONDS: TurnSeconds = 30;
+
 export type GameEvent =
-  | { type: "GameCreated"; payload: Record<string, never> }
+  /** Logs written before the turn timer existed have no turnSeconds: those rooms have no timer. */
+  | { type: "GameCreated"; payload: { turnSeconds?: TurnSeconds } }
+  /** The host's choice, between games only; null turns the timer off. */
+  | { type: "TimerSet"; payload: { seconds: TurnSeconds | null } }
   | {
       type: "PlayerJoined";
       /**
@@ -43,8 +51,9 @@ export type GameEvent =
       /** requiredCard is null for every game after the first. */
       payload: { hands: Card[][]; leader: number; requiredCard: Card | null };
     }
-  | { type: "Played"; payload: { seat: number; cards: Card[] } }
-  | { type: "Passed"; payload: { seat: number } }
+  /** `auto`: the server moved because the player's time ran out. */
+  | { type: "Played"; payload: { seat: number; cards: Card[]; auto?: true } }
+  | { type: "Passed"; payload: { seat: number; auto?: true } }
   | { type: "GameFinished"; payload: { finishOrder: number[] } }
   /** The room is closed for good (idle, or no human left). Always the last event of a log. */
   | { type: "GameAbandoned"; payload: Record<string, never> };
@@ -71,6 +80,14 @@ export interface GameStats {
   readonly chops: number;
 }
 
+/** What the server did for a seat whose time ran out. */
+export interface AutoMove {
+  /** Null for a pass. */
+  readonly cards: readonly Card[] | null;
+  /** How many it was for this seat in this game, to tell two equal ones apart. */
+  readonly count: number;
+}
+
 export interface RoomState {
   readonly phase: "lobby" | "playing" | "finished";
   /** Seat that may start and restart. Seat 0 in the lobby; can move after a game. */
@@ -85,6 +102,10 @@ export interface RoomState {
   readonly tableIsChop: boolean;
   /** Every card played so far in the current game (public: everyone saw it). */
   readonly played: readonly Card[];
+  /** Missing (an old log) and null both mean no timer. */
+  readonly turnSeconds?: TurnSeconds | null;
+  /** By seat, kept until that player moves again. */
+  readonly autoMoves?: Readonly<Record<number, AutoMove>>;
 }
 
 export const MAX_PLAYERS = 4;
@@ -104,6 +125,7 @@ const newGame = (state: RoomState, game: GameState): RoomState => ({
   stats: state.players.map(() => ({ roundsWon: 0, chops: 0 })),
   tableIsChop: false,
   played: [],
+  autoMoves: undefined,
 });
 
 /**
@@ -142,11 +164,16 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
       stats: [],
       tableIsChop: false,
       played: [],
+      turnSeconds: event.payload.turnSeconds,
     };
   }
   if (!state) fail(event, "no GameCreated before it");
 
   switch (event.type) {
+    case "TimerSet": {
+      if (state.phase === "playing") fail(event, "a game is in progress");
+      return { ...state, turnSeconds: event.payload.seconds };
+    }
     case "PlayerJoined": {
       const { seat, name, tokenHash, bot = false } = event.payload;
       const difficulty = bot ? (event.payload.difficulty ?? "easy") : null;
@@ -240,7 +267,14 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
         after.table !== null && (event.type === "Played" ? chop : state.tableIsChop);
       const played =
         event.type === "Played" ? [...state.played, ...event.payload.cards] : state.played;
-      return { ...state, game: after, stats, tableIsChop, played };
+      const { [seat]: last, ...others } = state.autoMoves ?? {};
+      const cards = event.type === "Played" ? event.payload.cards : null;
+      const autoMoves = event.payload.auto
+        ? { ...others, [seat]: { cards, count: (last?.count ?? 0) + 1 } }
+        : last
+          ? others
+          : state.autoMoves;
+      return { ...state, game: after, stats, tableIsChop, played, autoMoves };
     }
     case "GameFinished": {
       if (state.phase !== "playing" || !state.game || !isGameOver(state.game)) {
