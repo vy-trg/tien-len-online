@@ -26,7 +26,7 @@ describe("Rules", () => {
       expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(10);
       expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(6);
       const figures = [...container.querySelectorAll("figure")];
-      expect(figures.length).toBe(12);
+      expect(figures.length).toBe(13);
       for (const f of figures) expect(f.querySelector("figcaption")?.textContent).toBeTruthy();
       const pair = plain(figures[1]?.textContent);
       expect(pair).toBe(lang === "en" ? "Pair: 7♠ 7♥" : "Đôi: 7♠ 7♥");
