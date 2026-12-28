@@ -185,9 +185,92 @@ describe("a play and a timeout at the same moment", () => {
     const late = move(player);
     open();
     s.store.gate = undefined;
-    expect(await late).toMatchObject({ ok: false, code: "NOT_YOUR_TURN" });
+    expect(await late).toMatchObject({ ok: false, code: "TURN_OVER" });
     expect(moves(s)).toHaveLength(1);
     expect(moves(s)[0]!.payload.auto).toBe(true);
+  });
+});
+
+describe("a play or pass that was meant for an earlier turn", () => {
+  /** A player who ran out of time, and whose turn it is again with a play to beat. */
+  async function nextTurn() {
+    const { s, clients } = await started();
+    await move(onTurn(clients));
+    const player = onTurn(clients);
+    const { turn } = player.view;
+    await wait(62 * SECOND); // the player passes and the other one leads, both automatically
+    expect(onTurn(clients)).toBe(player);
+    expect(player.view.table).not.toBeNull();
+    expect(player.view.turn).not.toBe(turn);
+    const highest = [...player.view.hand].sort((a, b) => cardValue(b) - cardValue(a))[0]!;
+    return { s, clients, player, turn, highest };
+  }
+
+  it("a delayed pass is refused, and the player can still move", async () => {
+    const { s, player, turn } = await nextTurn();
+    const before = moves(s).length;
+    expect(await player.send("game:pass", { turn })).toMatchObject({ code: "TURN_OVER" });
+    expect(moves(s)).toHaveLength(before);
+    expect(await player.send("game:pass", { turn: player.view.turn })).toMatchObject({ ok: true });
+  });
+
+  it("a delayed play is refused, even though it would be legal now", async () => {
+    const { s, player, turn, highest } = await nextTurn();
+    const before = moves(s).length;
+    const cards = [highest];
+    expect(await player.send("game:play", { cards, turn })).toMatchObject({ code: "TURN_OVER" });
+    expect(moves(s)).toHaveLength(before);
+    expect(player.view.hand).toContainEqual(highest);
+    expect(await player.send("game:play", { cards, turn: player.view.turn })).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it("is refused as over, not as paused, while the next turn is paused", async () => {
+    const { clients, player, turn } = await nextTurn();
+    await clients[0]!.send("game:pause");
+    expect(await player.send("game:pass", { turn })).toMatchObject({ code: "TURN_OVER" });
+  });
+
+  it("a tab from before the turn number still works", async () => {
+    const { player, highest } = await nextTurn();
+    expect(await player.send("game:play", { cards: [highest] })).toMatchObject({ ok: true });
+    const again = await nextTurn();
+    expect(await again.player.send("game:pass")).toMatchObject({ ok: true });
+  });
+
+  it("the turn stays the same through a pause, a reconnect and a restart", async () => {
+    const { s, clients } = await started();
+    const player = onTurn(clients);
+    const { turn } = player.view;
+    expect(turn).toEqual(expect.any(Number));
+    await player.send("game:pause");
+    await player.send("game:resume");
+    expect(player.view.turn).toBe(turn);
+    const back = await s.rejoin(player);
+    expect(back.view.turn).toBe(turn);
+    const restarted = await (await s.restart()).rejoin(back);
+    expect(restarted.view.turn).toBe(turn);
+    const cards = [restarted.view.requiredCard!];
+    expect(await restarted.send("game:play", { cards, turn })).toMatchObject({ ok: true });
+  });
+
+  it("a play made before a pause counts after it", async () => {
+    const { clients } = await started();
+    const player = onTurn(clients);
+    await player.send("game:pause");
+    await player.send("game:resume");
+    expect(await move(player)).toMatchObject({ ok: true });
+  });
+
+  it("there is no turn number outside a game, and a bad one is refused", async () => {
+    const s = createFakeServer();
+    const [host] = (await s.lobby(2)) as [FakeClient];
+    expect(host.view.turn).toBeNull();
+    await host.send("game:start");
+    for (const turn of [-1, 1.5, "3"]) {
+      expect(await host.send("game:pass", { turn })).toMatchObject({ code: "INVALID_PAYLOAD" });
+    }
   });
 });
 

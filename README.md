@@ -67,6 +67,7 @@ The server decides both; the phone only shows them.
 
 - **Time per turn** is 30 seconds by default. The host can pick 30, 45, 60 or Off in the lobby and on the Results screen. The choice is in the event log (`GameCreated.turnSeconds`, `TimerSet`), so it survives a restart. Rooms from logs without it have no timer.
 - **When time runs out**, the server passes, or leads the lowest legal single. The event has `auto: true`. The timeout waits in the same room queue as plays and does nothing if the turn is already over, so a last-moment play never counts twice. There is one extra second for network delay.
+- **A late play or pass never counts for a later turn.** The state has a turn number, and the phone sends it back with each move. If that turn is over, the server answers `TURN_OVER`.
 - **The state holds remaining milliseconds**, never clock times, because phone clocks differ. A tab that was hidden asks for a fresh state (`room:sync`) before it shows the countdown again.
 - **The clock stops** while no human is connected and goes on with at least 10 seconds. After a restart the current turn gets its full time. Bots and practice games have no timer.
 - **Pause:** any human with cards can pause, 3 times per game, with or without a timer. Only they can resume. It also ends by itself after 5 minutes, or 30 seconds after they disconnect. Then the turn goes on with the time that was left, at least 10 seconds.

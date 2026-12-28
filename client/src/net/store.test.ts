@@ -11,6 +11,7 @@ const view = (over: Partial<StateView> = {}): StateView => ({
   clock: null,
   pause: null,
   myAuto: null,
+  turn: null,
   seat: 0,
   host: 0,
   players: [],
@@ -583,6 +584,29 @@ describe("the countdown after the tab was hidden", () => {
     socket.later.shift()!();
     await flush();
     expect(store.getState().clockFrom).toBeNull();
+  });
+});
+
+describe("the turn number", () => {
+  it("goes back with a play and a pass, as in the state the player saw", async () => {
+    const store = createStore(socket);
+    socket.connectNow();
+    socket.fire("state", view({ phase: "playing", whoseTurn: 0, turn: 12 }));
+    await store.play([{ rank: 5, suit: 0 }]);
+    await store.pass();
+    expect(socket.eventsOf("game:play")[0]?.payload).toEqual({
+      cards: [{ rank: 5, suit: 0 }],
+      turn: 12,
+    });
+    expect(socket.eventsOf("game:pass")[0]?.payload).toEqual({ turn: 12 });
+  });
+
+  it("is left out for a server that does not send it: an old one refuses unknown fields", async () => {
+    const store = createStore(socket);
+    socket.connectNow();
+    socket.fire("state", { ...view({ phase: "playing", whoseTurn: 0 }), turn: undefined });
+    await store.play([{ rank: 5, suit: 0 }]);
+    expect(Object.keys(socket.eventsOf("game:play")[0]?.payload as object)).toEqual(["cards"]);
   });
 });
 

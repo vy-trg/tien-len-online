@@ -166,6 +166,13 @@ export function createStore(socket: NetSocket) {
     close();
   }
 
+  /** The turn on the screen, so that a late move cannot count for another one. */
+  function seenTurn(): { turn: number } | undefined {
+    const turn = state.view?.turn;
+    // Missing while a server from before the turn number is still running; it would refuse the field.
+    return typeof turn === "number" ? { turn } : undefined;
+  }
+
   /** Runs one player action: clears the old error first, shows the new one if it fails. */
   async function act(event: string, payload?: unknown): Promise<Ack> {
     set({ error: null, notice: null });
@@ -361,9 +368,12 @@ export function createStore(socket: NetSocket) {
     setTimer: (seconds: TurnSeconds | null) => act("room:setTimer", { seconds }),
     pause: () => act("game:pause"),
     resume: () => act("game:resume"),
-    pass: () => act("game:pass"),
+    pass: () => act("game:pass", seenTurn()),
     play: (cards: readonly Card[]) =>
-      act("game:play", { cards: cards.map(({ rank, suit }) => ({ rank, suit })) }),
+      act("game:play", {
+        cards: cards.map(({ rank, suit }) => ({ rank, suit })),
+        ...seenTurn(),
+      }),
 
     reconnect: open,
     /** Gives up a create or join that is still waiting for the server, and forgets its error. */

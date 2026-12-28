@@ -61,5 +61,6 @@ export function localView({ game, tableIsChop }: LocalGame, myName: string): Sta
     clock: null,
     pause: null,
     myAuto: null,
+    turn: null,
   };
 }

@@ -38,6 +38,7 @@ const view = (over: Partial<StateView> = {}): StateView => ({
   clock: { remainingMs: 30_000, totalMs: 30_000 },
   pause: null,
   myAuto: null,
+  turn: null,
   ...over,
 });
 
