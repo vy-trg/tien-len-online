@@ -26,6 +26,13 @@ function useAfterDelay(flag: boolean, ms: number): boolean {
   return flag && late;
 }
 
+/** The invitation in the URL is used up or turned down. */
+function forgetInvite() {
+  const url = new URL(location.href);
+  url.searchParams.delete("room");
+  history.replaceState(history.state, "", url);
+}
+
 interface Props {
   store: Store;
   /** How long the connection must be down before the banner shows. */
@@ -58,13 +65,12 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
   useEffect(() => {
     if (offlinePage) store.cancelEntry();
   }, [offlinePage, store]);
+  // The view only arrives once the seat is ours, so a failed or pending rejoin keeps the invitation.
+  const seatedByInvite = view !== null && session?.code === initialCode.toUpperCase();
+  useEffect(() => {
+    if (seatedByInvite) forgetInvite();
+  }, [seatedByInvite]);
   const goHome = () => setPage("home");
-  /** The invitation in the URL is used up or turned down. */
-  function forgetInvite() {
-    const url = new URL(location.href);
-    url.searchParams.delete("room");
-    history.replaceState(history.state, "", url);
-  }
   /** Passes on the result of a create or join; in a room, the old invitation must not come back. */
   async function entered(entry: Promise<boolean>) {
     const ok = await entry;
