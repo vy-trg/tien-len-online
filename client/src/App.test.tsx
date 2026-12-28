@@ -191,10 +191,56 @@ describe("App", () => {
       });
     });
 
+    it("an invitation to the room you are already seated in is used up", async () => {
+      localStorage.setItem("tienlen.session", JSON.stringify({ code: "ABCDE", seatToken: "t" }));
+      const { socket } = setup();
+      act(() => socket.fire("state", lobbyView));
+      expect(location.search).toBe("?x=1");
+      fireEvent.click(button("Leave Room"));
+      fireEvent.click(button("Leave"));
+      await waitFor(() => expect(button("Create Room")).toBeTruthy());
+      expect(invited()).toBeNull();
+    });
+
+    it("keeps the invitation while the server starts, and drops it once the seat is back", async () => {
+      vi.useFakeTimers();
+      history.replaceState(null, "", "/?room=abcde");
+      localStorage.setItem("tienlen.session", JSON.stringify({ code: "ABCDE", seatToken: "t" }));
+      const socket = new FakeSocket();
+      socket.answers["room:rejoin"] = { ok: false, code: "SERVER_STARTING" };
+      render(<App store={createStore(socket)} bannerDelayMs={0} />);
+      await act(async () => socket.connectNow());
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(location.search).toBe("?room=abcde");
+
+      socket.answers["room:rejoin"] = { ok: true, seat: 0 };
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      act(() => socket.fire("state", lobbyView));
+      expect(location.search).toBe("");
+      expect(socket.eventsOf("room:rejoin").at(-1)?.payload).toEqual({
+        code: "ABCDE",
+        seatToken: "t",
+      });
+    });
+
+    it.each(["ROOM_NOT_FOUND", "INVALID_TOKEN"])(
+      "keeps the invitation when the seat could not be restored (%s)",
+      async (code) => {
+        localStorage.setItem("tienlen.session", JSON.stringify({ code: "ABCDE", seatToken: "t" }));
+        const socket = new FakeSocket();
+        socket.answers["room:rejoin"] = { ok: false, code };
+        render(<App store={createStore(socket)} bannerDelayMs={0} />);
+        act(() => socket.connectNow());
+        await waitFor(() => expect(invited()).toBeTruthy());
+        expect(location.search).toBe("?room=ABCDE&x=1");
+      },
+    );
+
     it("an invitation opened while seated in another room is still there afterwards", async () => {
       localStorage.setItem("tienlen.session", JSON.stringify({ code: "OTHER", seatToken: "t" }));
       const { socket } = setup();
       act(() => socket.fire("state", lobbyView));
+      expect(location.search).toBe("?room=ABCDE&x=1");
       fireEvent.click(button("Leave Room"));
       fireEvent.click(button("Leave"));
       await waitFor(() => expect(invited()).toBeTruthy());
