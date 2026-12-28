@@ -17,5 +17,6 @@
 - First play of every later game: the previous game's winner leads, with no required card.
 - Every new round inside a game is led by the last player to play, or by the next seat with cards (counter-clockwise) if that player has finished.
 - Turn order is counter-clockwise.
+- Rooms can limit the time per turn (a room setting, not a game rule). When the time runs out, the player passes, or leads their lowest legal single.
 - Passing locks you out until the round ends. The round ends when everyone else still in the round has passed; the last player to play leads the next round.
 - Players finish in order 1st to 4th.
