@@ -7,6 +7,10 @@ const view = (over: Partial<StateView> = {}): StateView => ({
   phase: "lobby",
   gameId: "room:1",
   myStats: null,
+  turnSeconds: null,
+  clock: null,
+  pause: null,
+  myAuto: null,
   seat: 0,
   host: 0,
   players: [],
@@ -496,6 +500,127 @@ describe("a hidden tab", () => {
     await vi.advanceTimersByTimeAsync(11 * MINUTE);
     show("visible");
     expect(socket.connectCalls).toBe(1);
+  });
+});
+
+describe("the countdown after the tab was hidden", () => {
+  const show = (visibility: "hidden" | "visible") => {
+    Object.defineProperty(document, "visibilityState", { value: visibility, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  const turn = (remainingMs: number) =>
+    view({ phase: "playing", whoseTurn: 0, clock: { remainingMs, totalMs: 30_000 } });
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    show("visible");
+    Reflect.deleteProperty(document, "visibilityState");
+  });
+
+  async function inGame() {
+    saveSession();
+    const store = createStore(socket);
+    socket.connectNow();
+    await flush();
+    socket.fire("state", turn(30_000));
+    expect(store.getState().clockFrom).toBe(Date.now());
+    return store;
+  }
+
+  it("is hidden until a fresh state is here, even if old states arrive first", async () => {
+    const store = await inGame();
+    show("hidden");
+    expect(store.getState().clockFrom).toBeNull();
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    socket.answers["room:sync"] = "later";
+    show("visible");
+    socket.fire("state", turn(30_000)); // sent before the phone froze, delivered only now
+    expect(store.getState().clockFrom).toBeNull();
+    expect(socket.eventsOf("room:sync")).toHaveLength(1);
+
+    const answer = socket.later.shift()!;
+    await vi.advanceTimersByTimeAsync(300);
+    socket.fire("state", turn(9_700));
+    const received = Date.now();
+    answer();
+    await flush();
+    expect(store.getState().view?.clock?.remainingMs).toBe(9_700);
+    expect(store.getState().clockFrom).toBe(received);
+  });
+
+  it("asks again when there is no answer", async () => {
+    const store = await inGame();
+    show("hidden");
+    socket.answers["room:sync"] = "timeout";
+    show("visible");
+    await flush();
+    expect(store.getState().clockFrom).toBeNull();
+    socket.answers["room:sync"] = { ok: true };
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(socket.eventsOf("room:sync")).toHaveLength(2);
+    expect(store.getState().clockFrom).not.toBeNull();
+  });
+
+  it("waits for the rejoin when the connection was lost meanwhile", async () => {
+    const store = await inGame();
+    show("hidden");
+    socket.dropNow();
+    show("visible");
+    await flush();
+    expect(socket.eventsOf("room:sync")).toHaveLength(0);
+    socket.connectNow();
+    await flush();
+    expect(socket.eventsOf("room:sync")).toHaveLength(1);
+    expect(store.getState().clockFrom).not.toBeNull();
+  });
+
+  it("an answer that comes after the tab was hidden again does not count", async () => {
+    const store = await inGame();
+    show("hidden");
+    socket.answers["room:sync"] = "later";
+    show("visible");
+    show("hidden");
+    socket.later.shift()!();
+    await flush();
+    expect(store.getState().clockFrom).toBeNull();
+  });
+});
+
+describe("timer and pause", () => {
+  it("sends the setting, pause and resume", async () => {
+    const store = createStore(socket);
+    socket.connectNow();
+    await store.setTimer(45);
+    await store.setTimer(null);
+    await store.pause();
+    await store.resume();
+    expect(socket.emitted.slice(-4)).toEqual([
+      { event: "room:setTimer", payload: { seconds: 45 } },
+      { event: "room:setTimer", payload: { seconds: null } },
+      { event: "game:pause", payload: undefined },
+      { event: "game:resume", payload: undefined },
+    ]);
+  });
+
+  it("keeps the news of an automatic play for 5 seconds", async () => {
+    vi.useFakeTimers();
+    const store = createStore(socket);
+    const auto = { seat: 1, cards: null };
+    socket.fire("turn:auto", auto);
+    expect(store.getState().auto).toEqual(auto);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(store.getState().auto).toBeNull();
+  });
+
+  it("drops a GAME_PAUSED error once the game goes on", async () => {
+    socket.answers["game:pass"] = { ok: false, code: "GAME_PAUSED" };
+    const store = createStore(socket);
+    socket.connectNow();
+    socket.fire("state", view({ phase: "playing", pause: { seat: 1, remainingMs: 9 } }));
+    await store.pass();
+    expect(store.getState().error).toBe("GAME_PAUSED");
+    socket.fire("state", view({ phase: "playing" }));
+    expect(store.getState().error).toBeNull();
   });
 });
 

@@ -57,5 +57,9 @@ export function localView({ game, tableIsChop }: LocalGame, myName: string): Sta
     finishOrder: [...game.finished],
     requiredCard: game.whoseTurn === MY_SEAT ? game.requiredCard : null,
     myStats: null,
+    turnSeconds: null,
+    clock: null,
+    pause: null,
+    myAuto: null,
   };
 }

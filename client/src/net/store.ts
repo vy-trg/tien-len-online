@@ -1,6 +1,6 @@
 import type { Card } from "@tien-len/rules";
 import { readSession, readStorage, removeStorage, writeSession, writeStorage } from "../storage";
-import type { Difficulty, StateView } from "../protocol";
+import type { Difficulty, StateView, TurnSeconds } from "../protocol";
 
 /** The part of a socket.io client the store uses, so tests can fake it. */
 export interface NetSocket {
@@ -38,6 +38,13 @@ export interface ClientState {
   /** The server closed this socket because the seat was opened elsewhere; wait for the player. */
   kicked: boolean;
   view: StateView | null;
+  /**
+   * When `view` arrived: its remaining times count from here. Null while it may be out of date,
+   * because the tab was hidden and no fresh state has come since.
+   */
+  clockFrom: number | null;
+  /** The newest automatic play, for a moment. */
+  auto: { seat: number; cards: Card[] | null } | null;
   session: Session | null;
   /** The reason the last action failed, until the next action. */
   error: string | null;
@@ -50,6 +57,7 @@ const SESSION_KEY = "tienlen.session";
 /** Set while this tab shows a running game, so a page reload can be told from a fresh visit. */
 const IN_GAME_KEY = "tienlen.inGame";
 const RECONNECTED_MS = 3000;
+const AUTO_NEWS_MS = 5000;
 const ACK_TIMEOUT_MS = 5000;
 const RETRY_MS = 2000;
 /** How long Create and Join wait for the server. A sleeping free host needs about a minute. */
@@ -80,6 +88,8 @@ export function createStore(socket: NetSocket) {
     starting: false,
     kicked: false,
     view: null,
+    clockFrom: null,
+    auto: null,
     session: loadSession(),
     error: null,
     notice: null,
@@ -89,6 +99,12 @@ export function createStore(socket: NetSocket) {
   let reconnectedTimer: ReturnType<typeof setTimeout> | undefined;
   let rejoinTimer: ReturnType<typeof setTimeout> | undefined;
   let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
+  let autoTimer: ReturnType<typeof setTimeout> | undefined;
+  let syncTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The tab was hidden, and the server has not answered a sync since. */
+  let outOfDate = false;
+  let syncId = 0;
+  let viewAt = 0;
   /** The socket was closed because the tab was hidden; open it when the tab is back. */
   let asleep = false;
   /** Number of the newest rejoin and of the newest create or join; older ones are ignored. */
@@ -206,6 +222,27 @@ export function createStore(socket: NetSocket) {
     reconnectedTimer = setTimeout(() => set({ reconnected: false }), RECONNECTED_MS);
   }
 
+  /**
+   * A phone can freeze a hidden page and deliver old states when it wakes up, so only a state sent
+   * after the tab is visible again may start the countdown. It arrives just before the answer.
+   */
+  function sync() {
+    clearTimeout(syncTimer);
+    const id = ++syncId;
+    if (document.visibilityState === "hidden") return;
+    if (!state.session) outOfDate = false;
+    if (!outOfDate || !state.connected) return; // after a lost connection the rejoin calls this
+    void request("room:sync", undefined).then((ack) => {
+      if (id !== syncId) return;
+      if (!ack.ok) {
+        syncTimer = setTimeout(sync, RETRY_MS);
+        return;
+      }
+      outOfDate = false;
+      set({ clockFrom: viewAt });
+    });
+  }
+
   function rejoin(attempt = 1) {
     const session = state.session;
     if (!session) return;
@@ -222,6 +259,7 @@ export function createStore(socket: NetSocket) {
       set({ starting: false });
       if (ack.ok) {
         if (connectionLost) showReconnected();
+        sync();
         return;
       }
       if (ack.code === "INVALID_TOKEN" || ack.code === "ROOM_NOT_FOUND") {
@@ -241,12 +279,19 @@ export function createStore(socket: NetSocket) {
   function onVisibilityChange() {
     clearTimeout(hiddenTimer);
     if (document.visibilityState === "hidden") {
+      outOfDate = true;
+      syncId++;
+      clearTimeout(syncTimer);
+      set({ clockFrom: null });
       hiddenTimer = setTimeout(() => {
         if (!state.session || !state.wanted) return;
         asleep = true;
         close();
       }, HIDDEN_LIMIT_MS);
-    } else if (asleep) {
+      return;
+    }
+    sync();
+    if (asleep) {
       asleep = false;
       if (state.session) open();
     }
@@ -269,7 +314,18 @@ export function createStore(socket: NetSocket) {
   socket.on("state", (view: StateView) => {
     writeSession(IN_GAME_KEY, view.phase === "playing" ? "1" : "");
     const samePhase = state.view?.phase === view.phase;
-    set({ view, error: samePhase ? state.error : null });
+    viewAt = Date.now();
+    const resumed = state.error === "GAME_PAUSED" && !view.pause;
+    set({
+      view,
+      clockFrom: outOfDate ? null : viewAt,
+      error: samePhase && !resumed ? state.error : null,
+    });
+  });
+  socket.on("turn:auto", (auto: NonNullable<ClientState["auto"]>) => {
+    set({ auto });
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(() => set({ auto: null }), AUTO_NEWS_MS);
   });
 
   document.addEventListener("visibilitychange", onVisibilityChange);
@@ -302,6 +358,9 @@ export function createStore(socket: NetSocket) {
     start: () => act("game:start"),
     addBot: (difficulty: Difficulty) => act("room:addBot", { difficulty }),
     again: () => act("game:again"),
+    setTimer: (seconds: TurnSeconds | null) => act("room:setTimer", { seconds }),
+    pause: () => act("game:pause"),
+    resume: () => act("game:resume"),
     pass: () => act("game:pass"),
     play: (cards: readonly Card[]) =>
       act("game:play", { cards: cards.map(({ rank, suit }) => ({ rank, suit })) }),
