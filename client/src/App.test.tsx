@@ -21,6 +21,10 @@ const lobbyView: StateView = {
   finishOrder: [],
   requiredCard: null,
   myStats: null,
+  turnSeconds: null,
+  clock: null,
+  pause: null,
+  myAuto: null,
 };
 
 function setup() {

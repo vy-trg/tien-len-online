@@ -3,10 +3,11 @@ import { Badge, BotBadge, ErrorLine } from "../components/Common";
 import { Dialog } from "../components/Dialog";
 import { leaveCase, useLeaveDialog } from "../components/Leave";
 import { QuickRules } from "../components/QuickRules";
+import { TimerSetting } from "../components/TimerSetting";
 import { TopBar } from "../components/TopBar";
 import { copyText } from "../lib/clipboard";
 import { useI18n } from "../i18nContext";
-import type { Difficulty, StateView } from "../protocol";
+import type { Difficulty, StateView, TurnSeconds } from "../protocol";
 
 const MAX_PLAYERS = 4;
 const LEVELS: Difficulty[] = ["easy", "medium", "hard"];
@@ -18,10 +19,11 @@ interface Props {
   addBot(difficulty: Difficulty): void;
   start(): void;
   leave(): void;
+  setTimer(seconds: TurnSeconds | null): void;
   onFullRules?(): void;
 }
 
-export function Lobby({ view, code, error, addBot, start, leave, onFullRules }: Props) {
+export function Lobby({ view, code, error, addBot, start, leave, setTimer, onFullRules }: Props) {
   const { t } = useI18n();
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const leaving = useLeaveDialog(leaveCase(view), leave);
@@ -100,6 +102,8 @@ export function Lobby({ view, code, error, addBot, start, leave, onFullRules }: 
           })}
         </ul>
       </section>
+
+      <TimerSetting view={view} setTimer={setTimer} />
 
       <div className="actions">
         {isHost ? (

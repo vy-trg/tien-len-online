@@ -11,7 +11,9 @@ import {
 import type { MessageKey } from "../i18n";
 import { useI18n } from "../i18nContext";
 import { Dialog } from "./Dialog";
+import { ErrorLine } from "./Common";
 import { Figure } from "./Figure";
+import { PauseButton, type PauseControl } from "./PauseButton";
 
 const CARD_WIDTH = 36;
 const TIPS = [1, 2, 3, 4];
@@ -20,8 +22,19 @@ interface Props {
   /** The ? button, which gets focus back. */
   returnTo: HTMLElement;
   onClose(): void;
-  /** During a game only: whose turn it is, and news the screen behind would announce. */
-  status?: { turn: string; mine: boolean; news: string };
+  /** During a game only: what the screen behind shows and would announce. */
+  status?: {
+    /** Whose turn it is, or who paused. */
+    text: string;
+    /** The time that belongs to it. */
+    time?: ReactNode;
+    mine: boolean;
+    news: string[];
+    pause?: PauseControl;
+    /** Only for the player who paused. */
+    onResume?(): void;
+    error: string | null;
+  };
   /** Only where leaving the screen interrupts nothing. */
   onFullRules?(): void;
 }
@@ -33,20 +46,38 @@ export function QuickRules({ returnTo, onClose, status, onFullRules }: Props) {
   const pairs = BEAT_EXAMPLES.find((e) => e.on.type === "pair");
 
   return (
-    <Dialog title={t("quick.title")} returnTo={returnTo} onClose={onClose} sheet>
+    <Dialog
+      title={t("quick.title")}
+      returnTo={returnTo}
+      onClose={onClose}
+      sheet
+      actions={status?.pause && <PauseButton {...status.pause} />}
+    >
       {status && (
         <div className="sheet-status" data-mine={status.mine || undefined}>
-          <p role="status">{status.turn}</p>
-          {status.mine && (
-            <button type="button" className="btn" onClick={onClose}>
-              {t("quick.back")}
+          <div className="sheet-turn">
+            <p role="status">{status.text}</p>
+            {status.time}
+          </div>
+          {status.onResume ? (
+            <button type="button" className="btn" onClick={status.onResume}>
+              {t("pause.resume")}
             </button>
+          ) : (
+            status.mine && (
+              <button type="button" className="btn" onClick={onClose}>
+                {t("quick.back")}
+              </button>
+            )
           )}
-          <p className="sr-only" role="status">
-            {status.news}
-          </p>
+          {status.news.map((news, i) => (
+            <p key={i} className="sr-only" role="status">
+              {news}
+            </p>
+          ))}
         </div>
       )}
+      {status?.error && <ErrorLine code={status.error} />}
       {/* Focusable, so the keyboard can scroll it. */}
       <div className="sheet-body" tabIndex={0} role="region" aria-label={t("quick.title")}>
         <Part title={t("quick.goal.title")}>

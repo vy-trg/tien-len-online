@@ -6,6 +6,7 @@ import { Hand } from "../components/Hand";
 import { useLeaveDialog } from "../components/Leave";
 import { QuickRules } from "../components/QuickRules";
 import { TopBar } from "../components/TopBar";
+import { Clock, PauseTime, useTimeWarning } from "../components/TurnTime";
 import { useWidth } from "../components/useWidth";
 import {
   cardWidths,
@@ -19,16 +20,24 @@ import {
   shortCard,
   sortHand,
   tableCombo,
+  type Translate,
 } from "../game/hand";
 import type { MessageKey } from "../i18n";
 import { useI18n } from "../i18nContext";
 import type { PlayerView, StateView } from "../protocol";
+
+/** Height of a card image for each px of its width, rounded up. */
+const CARD_RATIO = 1.5;
 
 interface Props {
   view: StateView;
   error: string | null;
   play(cards: Card[]): Promise<boolean>;
   pass(): void;
+  pause?(): void;
+  resume?(): void;
+  /** When `view` arrived, or null while it may be out of date; then no countdown is shown. */
+  clockFrom?: number | null;
   /** Practice games only: Home asks, then leaves, and a Hint button shows one legal play. */
   practice?: { onHome(): void; hint(): Card[] | null };
 }
@@ -62,14 +71,31 @@ function useOneCardNews(view: StateView, sheetOpen: boolean) {
   };
 }
 
-export function Table({ view, error, play, pass, practice }: Props) {
+export function Table({
+  view,
+  error,
+  play,
+  pass,
+  pause,
+  resume,
+  clockFrom = null,
+  practice,
+}: Props) {
   const { t } = useI18n();
   const leaving = useLeaveDialog(practice ? "practice" : "playing", practice?.onHome);
   const [rulesOpener, setRulesOpener] = useState<HTMLElement | null>(null);
   const news = useOneCardNews(view, rulesOpener !== null);
+  const warning = useTimeWarning(view, clockFrom, rulesOpener !== null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   /** The hinted play; null when none was asked for, empty when only passing is left. */
   const [hint, setHint] = useState<Card[] | null>(null);
+  /** The automatic play whose note the player has seen: they touched a card after it. */
+  const [seenAuto, setSeenAuto] = useState("");
+  /** Same for an error, which takes the place of the hint. */
+  const [seenError, setSeenError] = useState(false);
+  useEffect(() => {
+    setSeenError(false);
+  }, [error]);
 
   const hand = sortHand(view.hand);
   const chosen = reconcileSelection(selected, hand);
@@ -81,8 +107,17 @@ export function Table({ view, error, play, pass, practice }: Props) {
   const selectedCards = hand.filter((c) => chosen.has(cardValue(c)));
   const name = (seat: number) => view.players.find((p) => p.seat === seat)?.name ?? "";
 
+  const autoId = view.myAuto ? `${view.gameId}/${view.myAuto.count}` : "";
+  const autoNote = autoId !== seenAuto ? autoText(t, view.myAuto?.cards ?? null) : null;
+  // News about an automatic play takes the place of an older error.
+  useEffect(() => {
+    if (autoId !== "") setSeenError(true);
+  }, [autoId]);
+
   function toggle(card: Card) {
     const value = cardValue(card);
+    setSeenAuto(autoId);
+    setSeenError(true);
     // Functional update: two quick taps must both count.
     setSelected((previous) => {
       const next = reconcileSelection(previous, hand);
@@ -116,10 +151,25 @@ export function Table({ view, error, play, pass, practice }: Props) {
         ? t("table.turnYou")
         : t("table.turnOther", { name: name(view.whoseTurn) });
 
+  const showError = error !== null && !seenError;
+  const paused = view.pause;
+  const myPause = paused?.seat === view.seat;
+  const statusText = !paused
+    ? turnText
+    : myPause
+      ? t("pause.byYou")
+      : t("pause.by", { name: name(paused.seat) });
+  const pauseTime = paused && clockFrom !== null && (
+    <PauseTime remainingMs={paused.remainingMs} from={clockFrom} />
+  );
+  const myClock = !paused && myTurn && view.clock && clockFrom !== null ? view.clock : null;
+  const pauseControl = pause && { disabled: paused !== null || place > 0, onPause: pause };
+
   return (
-    <main className="screen table-screen">
+    <main className="screen table-screen game-screen">
       <TopBar
         onHome={leaving.open}
+        pause={pauseControl}
         onRules={(e) => {
           news.clear();
           setRulesOpener(e.currentTarget);
@@ -128,15 +178,26 @@ export function Table({ view, error, play, pass, practice }: Props) {
       <p className="sr-only" role="status">
         {news.table}
       </p>
-      <Opponents view={view} />
+      <p className="sr-only" role="status">
+        {warning.table}
+      </p>
+      <Opponents view={view} clockFrom={clockFrom} />
 
       <section className="felt" aria-label={t("app.name")}>
-        <p className="turn" role="status" data-mine={myTurn || undefined}>
-          {turnText}
-        </p>
+        <div className="turn-head" data-paused={paused !== null || undefined}>
+          <p className="turn" role="status" data-mine={(myTurn && !paused) || undefined}>
+            {statusText}
+          </p>
+          {/* Always there in an online game, so that nothing moves when a time appears. */}
+          {!practice && (
+            <div className="turn-time">
+              {pauseTime || (myClock && <Clock clock={myClock} from={clockFrom} />)}
+            </div>
+          )}
+        </div>
         {view.table ? (
           <>
-            <PlayedCards cards={view.table.cards} />
+            <PlayedCards cards={view.table.cards} fit />
             <p className="played-by">
               {table &&
                 t("table.lastPlay", {
@@ -146,7 +207,7 @@ export function Table({ view, error, play, pass, practice }: Props) {
             </p>
           </>
         ) : (
-          <p className="played-by">
+          <p className="played-by table-empty">
             {myTurn
               ? view.requiredCard
                 ? t("table.emptyLeadRequired", { card: shortCard(view.requiredCard) })
@@ -157,18 +218,24 @@ export function Table({ view, error, play, pass, practice }: Props) {
       </section>
 
       <section className="dock">
-        <p className="selection" aria-live="polite">
-          {place > 0 ? (
-            t("table.finished", { place: t(`results.place.${place}` as MessageKey) })
-          ) : (
-            <>
-              {hint && selectedCards.length === 0
-                ? hintText(hint)
-                : selectionHint(t, view, selectedCards)}
-              {iPassed && ` · ${t("badge.passed")}`}
-            </>
-          )}
-        </p>
+        {/* One place of a fixed height for both, so that the cards below never move. */}
+        <div className="message">
+          {showError && <ErrorLine code={error} />}
+          <p className="selection" aria-live="polite" hidden={showError}>
+            {autoNote && place === 0 ? (
+              autoNote
+            ) : place > 0 ? (
+              t("table.finished", { place: t(`results.place.${place}` as MessageKey) })
+            ) : (
+              <>
+                {hint && selectedCards.length === 0
+                  ? hintText(hint)
+                  : selectionHint(t, view, selectedCards)}
+                {iPassed && ` · ${t("badge.passed")}`}
+              </>
+            )}
+          </p>
+        </div>
 
         <Hand
           hand={hand}
@@ -179,7 +246,14 @@ export function Table({ view, error, play, pass, practice }: Props) {
           onToggle={toggle}
         />
 
-        {place === 0 && (
+        {myPause && (
+          <div className="buttons">
+            <button type="button" className="btn btn-primary big" onClick={resume}>
+              {t("pause.resume")}
+            </button>
+          </div>
+        )}
+        {place === 0 && !myPause && (
           <div className="buttons">
             {practice && (
               <button
@@ -197,7 +271,7 @@ export function Table({ view, error, play, pass, practice }: Props) {
             <button
               type="button"
               className="btn big"
-              disabled={!myTurn || iPassed}
+              disabled={!myTurn || iPassed || paused !== null}
               onClick={submitPass}
             >
               {t("action.pass")}
@@ -205,30 +279,39 @@ export function Table({ view, error, play, pass, practice }: Props) {
             <button
               type="button"
               className="btn btn-primary big"
-              disabled={!isLegalSelection(view, selectedCards)}
+              disabled={paused !== null || !isLegalSelection(view, selectedCards)}
               onClick={submitPlay}
             >
               {t("action.play")}
             </button>
           </div>
         )}
-        <ErrorLine code={error} />
       </section>
       {leaving.dialog}
       {rulesOpener && (
         <QuickRules
           returnTo={rulesOpener}
           onClose={() => setRulesOpener(null)}
-          status={{ turn: turnText, mine: myTurn, news: news.sheet }}
+          status={{
+            text: statusText,
+            time: pauseTime || (myClock && <Clock clock={myClock} from={clockFrom} />),
+            mine: myTurn && !paused,
+            news: [news.sheet, warning.sheet],
+            pause: pauseControl,
+            onResume: myPause ? resume : undefined,
+            error: error === "PAUSE_LIMIT" ? error : null,
+          }}
         />
       )}
     </main>
   );
 }
 
-export function PlayedCards({ cards }: { cards: readonly Card[] }) {
-  const [ref, width] = useWidth();
-  const cardWidth = cardWidths(width).table;
+/** With `fit`, the cards also shrink to the height the layout gives them. */
+export function PlayedCards({ cards, fit }: { cards: readonly Card[]; fit?: boolean }) {
+  const [ref, width, height] = useWidth();
+  const widest = cardWidths(width).table;
+  const cardWidth = fit ? Math.min(widest, Math.floor(height / CARD_RATIO)) : widest;
   return (
     <div ref={ref} className="played" style={{ "--card-w": `${cardWidth}px` } as CSSProperties}>
       {placeCards(sortHand(cards), width, cardWidth).map(({ card, offset }) => (
@@ -238,17 +321,38 @@ export function PlayedCards({ cards }: { cards: readonly Card[] }) {
   );
 }
 
-export function Opponents({ view }: { view: StateView }) {
+/** What the server did when the player's time ran out; null cards mean a pass. */
+export function autoText(t: Translate, cards: readonly Card[] | null, name?: string): string {
+  const card = cards?.map(shortCard).join(" ");
+  if (name === undefined) return card ? t("auto.played", { card }) : t("auto.passed");
+  return card ? t("auto.otherPlayed", { name, card }) : t("auto.otherPassed", { name });
+}
+
+export function Opponents({
+  view,
+  clockFrom = null,
+}: {
+  view: StateView;
+  clockFrom?: number | null;
+}) {
   return (
     <ul className="opponents">
       {opponentsLeftToRight(view.players, view.seat).map((p) => (
-        <Opponent key={p.seat} player={p} view={view} />
+        <Opponent key={p.seat} player={p} view={view} clockFrom={clockFrom} />
       ))}
     </ul>
   );
 }
 
-function Opponent({ player, view }: { player: PlayerView; view: StateView }) {
+function Opponent({
+  player,
+  view,
+  clockFrom,
+}: {
+  player: PlayerView;
+  view: StateView;
+  clockFrom: number | null;
+}) {
   const { t } = useI18n();
   const turn = view.whoseTurn === player.seat;
   const out = view.finishOrder.includes(player.seat);
@@ -276,8 +380,14 @@ function Opponent({ player, view }: { player: PlayerView; view: StateView }) {
           </>
         )}
       </span>
+      {view.turnSeconds !== null && (
+        <span className="opponent-time">
+          {turn && view.clock && clockFrom !== null && (
+            <Clock clock={view.clock} from={view.pause ? null : clockFrom} />
+          )}
+        </span>
+      )}
       <span className="badges">
-        {player.bot && <BotBadge difficulty={player.difficulty} />}
         {view.passed.includes(player.seat) && <Badge>{t("badge.passed")}</Badge>}
         {view.disconnected.includes(player.seat) && (
           <span
@@ -291,6 +401,7 @@ function Opponent({ player, view }: { player: PlayerView; view: StateView }) {
           </span>
         )}
         {out && <Badge>{t("badge.finished")}</Badge>}
+        {player.bot && <BotBadge difficulty={player.difficulty} />}
       </span>
     </li>
   );

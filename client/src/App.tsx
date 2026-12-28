@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ConnectionBanner, ReconnectedToast } from "./components/Common";
+import { ConnectionBanner, ReconnectedToast, Toast } from "./components/Common";
 import { I18nProvider, useI18n } from "./i18nContext";
 import type { Store } from "./net/store";
 import { useStoreState } from "./net/useStore";
@@ -8,7 +8,7 @@ import { Lobby } from "./screens/Lobby";
 import { Practice } from "./screens/Practice";
 import { Results } from "./screens/Results";
 import { Rules } from "./screens/Rules";
-import { Table } from "./screens/Table";
+import { autoText, Table } from "./screens/Table";
 import { Tutorial } from "./screens/Tutorial";
 
 /** Connecting longer than this usually means that a sleeping host is starting up. */
@@ -83,6 +83,17 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
   }
   const goTutorial = () => setPage("tutorial");
 
+  /** The table itself tells a player who is still in the game about their own automatic play. */
+  function autoPlayNews(): string | null {
+    const { auto } = state;
+    if (!auto || !view) return null;
+    if (auto.seat !== view.seat) {
+      return autoText(t, auto.cards, view.players.find((p) => p.seat === auto.seat)?.name ?? "");
+    }
+    return view.phase === "playing" && view.hand.length > 0 ? null : autoText(t, auto.cards);
+  }
+  const autoNews = autoPlayNews();
+
   let screen;
   if (offlinePage) {
     screen =
@@ -126,6 +137,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
         addBot={store.addBot}
         start={store.start}
         leave={store.leave}
+        setTimer={store.setTimer}
         onFullRules={() => setRulesIn(phaseId)}
       />
     );
@@ -136,6 +148,9 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
         error={error}
         play={async (cards) => (await store.play(cards)).ok}
         pass={store.pass}
+        pause={store.pause}
+        resume={store.resume}
+        clockFrom={state.clockFrom}
       />
     );
   } else {
@@ -145,6 +160,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
         error={error}
         again={store.again}
         leave={store.leave}
+        setTimer={store.setTimer}
         onFullRules={() => setRulesIn(phaseId)}
       />
     );
@@ -160,6 +176,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
         onReconnect={store.reconnect}
       />
       <ReconnectedToast visible={state.reconnected && state.connected} />
+      {autoNews && !state.reconnected && <Toast>{autoNews}</Toast>}
       {screen}
     </>
   );

@@ -8,11 +8,13 @@ interface Props {
   onClose(): void;
   /** Long content: a header with a Close button, full width from the bottom on phones. */
   sheet?: boolean;
+  /** In the sheet's header, before Close. */
+  actions?: ReactNode;
   children: ReactNode;
 }
 
 /** Modal. Focus starts on the first element with data-autofocus and stays inside until it closes. */
-export function Dialog({ title, returnTo, onClose, sheet, children }: Props) {
+export function Dialog({ title, returnTo, onClose, sheet, actions, children }: Props) {
   const { t } = useI18n();
   const box = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -22,6 +24,11 @@ export function Dialog({ title, returnTo, onClose, sheet, children }: Props) {
     start?.focus();
     return () => returnTo.focus();
   }, [returnTo]);
+
+  // A focused button that disappears would leave the keyboard outside the dialog.
+  useEffect(() => {
+    if (document.activeElement === document.body) box.current?.focus();
+  });
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === "Escape") return onClose();
@@ -59,6 +66,7 @@ export function Dialog({ title, returnTo, onClose, sheet, children }: Props) {
         {sheet ? (
           <header className="sheet-head">
             <h2 id={titleId}>{title}</h2>
+            {actions}
             <button
               type="button"
               className="bar-button"
