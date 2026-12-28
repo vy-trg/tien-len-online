@@ -32,18 +32,28 @@ const key = (cards: readonly Card[]) =>
     .join(",");
 const keys = (plays: readonly (readonly Card[])[]) => plays.map(key).sort();
 
-/** Reference implementation: try every subset of the hand. */
-function bruteForce(h: readonly Card[], table: ValidCombo | null, required: Card | null) {
-  const out: Card[][] = [];
+/** Every subset of the hand that is a valid combination. Slow: reuse it for several tables. */
+function validSubsets(h: readonly Card[]) {
+  const out: { cards: Card[]; combo: ValidCombo }[] = [];
   for (let mask = 1; mask < 1 << h.length; mask++) {
     const cards = h.filter((_, i) => mask & (1 << i));
     const combo = classify(cards);
-    if (combo.type === "invalid") continue;
-    if (required && !cards.some((c) => cardValue(c) === cardValue(required))) continue;
-    if (table && !beats(table, combo)) continue;
-    out.push(cards);
+    if (combo.type !== "invalid") out.push({ cards, combo });
   }
   return out;
+}
+
+/** Reference implementation: try every subset of the hand. */
+function bruteForce(
+  h: readonly Card[],
+  table: ValidCombo | null,
+  required: Card | null,
+  subsets = validSubsets(h),
+) {
+  return subsets
+    .filter(({ cards }) => !required || cards.some((c) => cardValue(c) === cardValue(required)))
+    .filter(({ combo }) => !table || beats(table, combo))
+    .map(({ cards }) => cards);
 }
 
 const tableOf = (...texts: string[]): ValidCombo => classify(hand(...texts)) as ValidCombo;
@@ -136,8 +146,9 @@ describe("legalPlays", () => {
     ];
     for (let i = 0; i < 200; i++) {
       const h = shuffled(rand).slice(0, 13);
+      const subsets = validSubsets(h);
       for (const table of tables) {
-        expect(keys(legalPlays(h, table, null))).toEqual(keys(bruteForce(h, table, null)));
+        expect(keys(legalPlays(h, table, null))).toEqual(keys(bruteForce(h, table, null, subsets)));
       }
     }
   });
