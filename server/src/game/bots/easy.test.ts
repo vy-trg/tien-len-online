@@ -75,6 +75,12 @@ describe("chooseEasyMove", () => {
     expect(chooseEasyMove(botViewOf(s, 0, [], false))).toEqual({ type: "pass" });
   });
 
+  it("never chops three 2s with 5 pairs in a row", () => {
+    const five = ["4S", "4C", "5S", "5C", "6S", "6C", "7S", "7C", "8S", "8C"];
+    const s = scenario(hand(...five), hand("2S", "2C", "2D"));
+    expect(chooseEasyMove(botViewOf(s, 0, [], false))).toEqual({ type: "pass" });
+  });
+
   it("plays a higher 2 on a 2 (same type, not a chop)", () => {
     const s = scenario(hand("2H", "5S"), hand("2D"));
     expect(chooseEasyMove(botViewOf(s, 0, [], false))).toEqual(play("2H"));

@@ -49,6 +49,27 @@ describe("chooseMediumMove", () => {
     expect(chooseMediumMove(v)).toEqual(playOf("5S", "5C", "5D", "5H"));
   });
 
+  describe("on three 2s, holding 5 pairs in a row", () => {
+    const FIVE_PAIRS = ["4S", "4C", "5S", "5C", "6S", "6C", "7S", "7C", "8S", "8C"];
+    const table = hand("2S", "2C", "2D");
+
+    it("holds the chop when nobody is close to finishing", () => {
+      const v = viewWith(hand(...FIVE_PAIRS, "10D", "QH"), { table });
+      expect(chooseMediumMove(v)).toEqual(pass);
+    });
+
+    it("chops when an opponent is about to finish", () => {
+      const v = viewWith(hand(...FIVE_PAIRS, "10D", "QH"), { table, counts: [3, 10, 10] });
+      expect(chooseMediumMove(v)).toEqual(playOf(...FIVE_PAIRS));
+    });
+
+    it("chops when that lets it finish", () => {
+      expect(chooseMediumMove(viewWith(hand(...FIVE_PAIRS), { table }))).toEqual(
+        playOf(...FIVE_PAIRS),
+      );
+    });
+  });
+
   it("holds its 2 against a single while nobody is close", () => {
     const v = viewWith(hand("2H", "4S", "6C", "8D", "10H"), { table: hand("AS") });
     expect(chooseMediumMove(v)).toEqual(pass);
