@@ -102,6 +102,15 @@ describe("candidateMoves", () => {
     expect(moves).toContainEqual({ type: "pass" });
   });
 
+  it("offers 5 pairs in a row and a pass on three 2s", () => {
+    const five = ["4S", "4C", "5S", "5C", "6S", "6C", "7S", "7C", "8S", "8C"];
+    const v = viewWith(hand(...five, "10D", "QH"), { table: hand("2S", "2C", "2D") });
+    const moves = candidateMoves(analyse(v));
+    expect(moves).toHaveLength(2);
+    expect(moves).toContainEqual(playOf(...five));
+    expect(moves).toContainEqual({ type: "pass" });
+  });
+
   it("keeps at most MAX_CANDIDATES moves, with a pass whenever there is a table", () => {
     for (const { view } of randomPositions(200)) {
       const moves = candidateMoves(analyse(view));
