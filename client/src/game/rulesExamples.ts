@@ -43,3 +43,44 @@ export const CHOP_EXAMPLES: readonly { on: Example; by: Example; onIsChop: boole
     onIsChop: false,
   },
 ];
+
+export const SUIT_EXAMPLE: readonly Card[] = ["7S", "7C", "7D", "7H"].map(card);
+
+export type ChopTarget = "two" | "pairOfTwos" | "threePairs" | "four";
+
+/** One play of each kind that can be chopped. */
+export const CHOP_TARGETS: Readonly<Record<ChopTarget, Example>> = {
+  two: example("single", "2H"),
+  pairOfTwos: example("pair", "2S", "2D"),
+  threePairs: example("doubleStraight", "3S", "3C", "4D", "4H", "5S", "5D"),
+  four: example("four", "10S", "10C", "10D", "10H"),
+};
+
+/** What chops what, weakest chop first. Same kind against same kind is left out. */
+export const CHOP_TABLE: readonly {
+  id: "threePairs" | "four" | "fourPairs";
+  by: Example;
+  chops: readonly ChopTarget[];
+}[] = [
+  {
+    id: "threePairs",
+    by: example("doubleStraight", "4S", "4C", "5D", "5H", "6S", "6D"),
+    chops: ["two"],
+  },
+  { id: "four", by: example("four", "9S", "9C", "9D", "9H"), chops: ["two", "threePairs"] },
+  {
+    id: "fourPairs",
+    by: example("doubleStraight", "7S", "7C", "8D", "8H", "9S", "9D", "10C", "10H"),
+    chops: ["two", "pairOfTwos", "threePairs", "four"],
+  },
+];
+
+/** Plays that look right but are not: `by` does not beat `on`, and `two` is no straight. */
+export const MISTAKES = {
+  length: {
+    on: example("straight", "3S", "4H", "5D"),
+    by: example("straight", "6S", "7H", "8C", "9D"),
+  },
+  two: ["KS", "AH", "2D"].map(card),
+  four: { on: example("pair", "2S", "2D"), by: example("four", "9S", "9C", "9D", "9H") },
+};
