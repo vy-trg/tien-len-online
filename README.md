@@ -74,13 +74,15 @@ The server decides both; the phone only shows them.
 - **A pause is only in memory.** A restart ends it and resets the number of pauses used.
 - **Rollback:** a server version from before the timer cannot replay a log with a `TimerSet` event. It skips those rooms on startup; other rooms are fine.
 
-## Leaving during a game
-Home always offers a way out. It is final: the seat token stops working at once.
+## Leaving
+Home always offers a way out. It is final: the seat token stops working at once, and nobody plays for the player who left.
 
-- **With cards left**, a Medium bot takes the seat, the hand and the turn, and starts at 0 points. **Already out of cards**, the player keeps their name and place in this game's results, and the bot joins at the next game.
-- **The room goes on.** The host role moves to the lowest-numbered connected person, the leaver's pause ends, and the others are told. The time of the player on turn does not change. When the last human leaves, the room closes.
-- **In the event log:** `PlayerLeft` with `phase: "playing"`, then `PlayerJoined` for the bot if the seat still has cards, written together.
-- **Rollback:** a server version from before this cannot replay a log with such an event. It skips those rooms on startup; other rooms are fine.
+- **During a game, with cards left**, the player is out at once and takes the last place still free, so a later leaver finishes above an earlier one. Their cards stay hidden, and so does how many there were. **Already out of cards**, they keep their place.
+- **The game goes on** without them (`leaveGame` in `packages/rules`, a pure function). If it was their turn, the next player acts with a full clock; otherwise the turn and its time do not change. With one player left, the game ends.
+- **The next game** is for the players who are still in the room, with the points for that number of players. Seats are numbered again. On the Results screen the host can add bots, up to four players; a game needs two.
+- **The room:** the host role moves to the lowest-numbered connected person, the leaver's pause ends, and the others are told. When the last human leaves, the room closes.
+- **In the event log:** `PlayerLeft` with the room's `phase`, followed by `GameFinished` if that ended the game. `GameStarted` lists the `seats` that play on if someone left. In older logs a bot takes the seat of a player who left between games; those still replay.
+- **Rollback:** a server version from before this cannot replay a log in which someone left mid-game, a bot was added on the Results screen, or a game started with fewer players. It skips those rooms on startup; other rooms are fine.
 
 ## Match to 10 points
 The host can choose "Play to: 10 points" in the lobby and on the Results screen; the default is no limit. The rules are in [docs/rules.md](docs/rules.md).
@@ -126,13 +128,13 @@ Changing `POSTGRES_PASSWORD` later does not change the password of an existing v
 See [docs/rules.md](docs/rules.md).
 
 ## Bots
-The host can fill empty seats with bots of three levels. A bot that takes the seat of a player who left is Medium.
+The host can fill empty seats with bots of three levels, in the lobby and on the Results screen.
 
 - **Easy**: leads its lowest single and answers with its lowest play of the same kind. Never chops.
 - **Medium**: splits its hand into as few plays as possible (keeps straights, double straights, pairs and triples together) and plays along that plan. It leads its lowest planned group, keeps 2s and chop combos for when an opponent has 3 or fewer cards (or when they let it finish), plays its strongest beat when an opponent is close to finishing, and passes rather than break a straight.
 - **Hard**: thinks ahead with rollouts. It deals the unseen cards to the other seats at random many times, plays each of up to 12 candidate moves to the end of the game on every deal, and picks the move with the best average finish (within a 40 ms budget). In those playouts Easy bots play like Easy, and everyone else, humans included, plays like Medium. This stays fair because the deals are guesses made only from public information (card counts, cards played, who passed, bot level badges), never from the real hands.
 
-**Fairness:** a bot decides only from public information and its own hand: the table play, who passed, card counts, the finish order, the cards already played and each bot's level badge. The server passes bots a `BotView` built from that, never the full game state, and a test checks it never holds another seat's cards.
+**Fairness:** a bot decides only from public information and its own hand: the table play, who passed, who left, card counts, the finish order, the cards already played and each bot's level badge. The server passes bots a `BotView` built from that, never the full game state, and a test checks it never holds another seat's cards.
 
 Strength (`npm run bench:bots`, seeded 4-bot games, the strong bot's seat rotates; 25% is an even share):
 
