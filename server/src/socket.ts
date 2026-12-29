@@ -25,7 +25,9 @@ import {
   replay,
   seatsAfterLeave,
   TURN_SECONDS,
+  turnStart,
   type GameEvent,
+  type Player,
   type RoomState,
 } from "./game/events";
 import { generateRoomCode } from "./game/roomCode";
@@ -162,10 +164,9 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
   const pauseEnd = ({ endsAt, awayEndsAt }: Pause): number =>
     Math.min(endsAt, awayEndsAt ?? Infinity);
 
-  function live({ clock, pause, state, nextSeq }: Room): LiveView {
+  function live({ clock, pause, state, turn }: Room): LiveView {
     return {
-      // During a game only a play or a pass adds an event, so this changes with every turn.
-      turn: state.phase === "playing" ? nextSeq : null,
+      turn: state.phase === "playing" ? turn : null,
       clock: clock ? { remainingMs: timeLeft(clock), totalMs: clock.totalMs } : null,
       pause: pause ? { seat: pause.seat, remainingMs: Math.max(0, pauseEnd(pause) - now()) } : null,
     };
@@ -201,14 +202,14 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       return;
     }
     const totalMs = turnSeconds * 1000;
-    const known = room.clock?.turn === room.nextSeq ? room.clock : undefined;
+    const known = room.clock?.turn === room.turn ? room.clock : undefined;
     const run = !room.pause && room.sockets.size > 0;
     if (known && run === (known.startedAt !== null)) return;
 
     clearTimeout(room.clockTimer);
     const left = known ? timeLeft(known) : totalMs;
     const clock: TurnClock = {
-      turn: room.nextSeq,
+      turn: room.turn,
       totalMs,
       leftMs: run ? Math.max(left, MIN_RESUME_MS) : left,
       startedAt: run ? now() : null,
@@ -325,6 +326,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
     const seated = [...room.sockets];
     room.state = replay(events);
     room.nextSeq = events.length;
+    room.turn = turnStart(events) ?? events.length;
     room.stopTimers();
 
     // Seat numbers may have changed, so find each player again by their token.
@@ -359,6 +361,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       return false;
     }
     room.state = events.reduce(applyEvent, room.state);
+    room.turn = turnStart(events, room.nextSeq) ?? room.turn;
     room.nextSeq = result.nextSeq;
     room.lastActivity = now();
     if (events.some((e) => e.type === "GameStarted")) room.pausesUsed.clear();
@@ -406,8 +409,10 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       if (data.code === undefined || data.seat === undefined) return fail(ack, "NOT_IN_ROOM");
       const room = rooms.get(data.code);
       if (!room) return fail(ack, "ROOM_NOT_FOUND");
-      const seat = data.seat;
       await inRoom(room, ack, async () => {
+        // Read only now: an earlier job may have given the seat to a bot or another number.
+        const { seat } = data;
+        if (seat === undefined) return fail(ack, "NOT_IN_ROOM");
         const decision = decide(room, seat);
         if (!decision.ok) return fail(ack, decision.code);
         if (!(await commit(room, decision.events))) return fail(ack, "CONFLICT");
@@ -503,7 +508,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
         const seat = data.seat;
         if (seat === undefined || room.sockets.get(seat) !== socket)
           return fail(ack, "NOT_IN_ROOM");
-        const wasLobby = room.state.phase === "lobby";
+        const { phase } = room.state;
         const connected = new Set(room.sockets.keys());
         connected.delete(seat);
         const decision = decideLeave(room.state, seat, connected);
@@ -511,7 +516,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
 
         const before = room.state.players;
         if (!(await commit(room, decision.events))) return fail(ack, "CONFLICT");
-        if (wasLobby) {
+        if (phase === "lobby") {
           // Seats were renumbered: move every remaining socket to its new seat number.
           const newSeat = seatsAfterLeave(before, seat);
           const moved = [...room.sockets].flatMap(([old, s]) =>
@@ -523,7 +528,6 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
             room.sockets.set(n, s);
           }
         } else {
-          // On the Results screen seat numbers stay; the seat is just marked left.
           room.sockets.delete(seat);
         }
         data.code = undefined;
@@ -535,7 +539,13 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
           rooms.remove(room.code);
           return;
         }
+        if (room.pause?.seat === seat) setPause(room, undefined);
+        else syncTimers(room); // the clock stops if nobody is connected any more
         await broadcast(room);
+        if (phase !== "playing") return;
+        const { name, bot } = room.state.players[seat] as Player;
+        const news = { name: before[seat]?.name, bot: bot ? name : null };
+        for (const other of room.sockets.values()) other.emit("player:left", news);
       });
     });
 
@@ -556,8 +566,10 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       if (data.code === undefined || data.seat === undefined) return fail(ack, "NOT_IN_ROOM");
       const room = rooms.get(data.code);
       if (!room) return fail(ack, "ROOM_NOT_FOUND");
-      const seat = data.seat;
-      await inRoom(room, ack, async () => job(room, seat));
+      await inRoom(room, ack, async () => {
+        if (data.seat === undefined) return fail(ack, "NOT_IN_ROOM");
+        job(room, data.seat);
+      });
     }
 
     // For a phone that was asleep: what it received before may be out of date.
@@ -617,7 +629,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
 
     /** Refuses a move that arrives after its turn, even if it is the same player's turn again. */
     function decideMove(room: Room, turn: number | undefined, decide: () => Decision): Decision {
-      if (turn !== undefined && turn !== room.nextSeq) return { ok: false, code: "TURN_OVER" };
+      if (turn !== undefined && turn !== room.turn) return { ok: false, code: "TURN_OVER" };
       return room.pause ? { ok: false, code: "GAME_PAUSED" } : decide();
     }
 

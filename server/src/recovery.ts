@@ -1,5 +1,5 @@
 import type { EventStore } from "./db/eventStore";
-import { replay, type RoomState } from "./game/events";
+import { replay, turnStart, type RoomState } from "./game/events";
 import { createRoom, IDLE_MS, type RoomRegistry } from "./rooms";
 
 /**
@@ -39,6 +39,7 @@ export async function recoverRooms(
         code: game.roomCode,
         state,
         nextSeq: events.length,
+        turn: turnStart(events),
         now: game.lastActivity,
       }),
     );

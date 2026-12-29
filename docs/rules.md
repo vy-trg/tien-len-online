@@ -32,5 +32,5 @@ A room option, not a game rule: the host chooses "Play to: No limit / 10 points"
 - The match ends after a game when the highest total is 10 or more and only one player has it. If the top is tied, everyone plays another game.
 - The room scoreboard (+3 / +1 / -1 / -3) does not change during a match.
 - The winner of the last game leads the next one, also in a new match. A new match starts from 0.
-- When a player leaves between games, the others keep their points. The bot that takes the seat starts at 0.
+- When a player leaves, the others keep their points. The bot that takes the seat starts at 0. A player who leaves after their last card still gets the points of that game.
 - Switching the match off loses its points.
