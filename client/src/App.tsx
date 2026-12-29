@@ -138,6 +138,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
         start={store.start}
         leave={store.leave}
         setTimer={store.setTimer}
+        setMatch={store.setMatch}
         onFullRules={() => setRulesIn(phaseId)}
       />
     );
@@ -161,6 +162,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
         again={store.again}
         leave={store.leave}
         setTimer={store.setTimer}
+        setMatch={store.setMatch}
         onFullRules={() => setRulesIn(phaseId)}
       />
     );

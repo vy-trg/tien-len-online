@@ -2,12 +2,13 @@ import { useRef, useState } from "react";
 import { Badge, BotBadge, ErrorLine } from "../components/Common";
 import { Dialog } from "../components/Dialog";
 import { leaveCase, useLeaveDialog } from "../components/Leave";
+import { MatchSetting } from "../components/MatchSetting";
 import { QuickRules } from "../components/QuickRules";
 import { TimerSetting } from "../components/TimerSetting";
 import { TopBar } from "../components/TopBar";
 import { copyText } from "../lib/clipboard";
 import { useI18n } from "../i18nContext";
-import type { Difficulty, StateView, TurnSeconds } from "../protocol";
+import type { Difficulty, MatchTarget, StateView, TurnSeconds } from "../protocol";
 
 const MAX_PLAYERS = 4;
 const LEVELS: Difficulty[] = ["easy", "medium", "hard"];
@@ -20,10 +21,21 @@ interface Props {
   start(): void;
   leave(): void;
   setTimer(seconds: TurnSeconds | null): void;
+  setMatch(target: MatchTarget | null): void;
   onFullRules?(): void;
 }
 
-export function Lobby({ view, code, error, addBot, start, leave, setTimer, onFullRules }: Props) {
+export function Lobby({
+  view,
+  code,
+  error,
+  addBot,
+  start,
+  leave,
+  setTimer,
+  setMatch,
+  onFullRules,
+}: Props) {
   const { t } = useI18n();
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const leaving = useLeaveDialog(leaveCase(view), leave);
@@ -103,6 +115,7 @@ export function Lobby({ view, code, error, addBot, start, leave, setTimer, onFul
         </ul>
       </section>
 
+      <MatchSetting view={view} setMatch={setMatch} />
       <TimerSetting view={view} setTimer={setTimer} />
 
       <div className="actions">

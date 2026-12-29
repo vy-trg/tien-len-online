@@ -4,6 +4,7 @@ import { CardBack, TableCard } from "../components/Cards";
 import { Badge, BotBadge, ErrorLine } from "../components/Common";
 import { Hand } from "../components/Hand";
 import { useLeaveDialog } from "../components/Leave";
+import { MatchPoints } from "../components/MatchPoints";
 import { QuickRules } from "../components/QuickRules";
 import { TopBar } from "../components/TopBar";
 import { Clock, PauseTime, useTimeWarning } from "../components/TurnTime";
@@ -169,6 +170,14 @@ export function Table({
     <main className="screen table-screen game-screen">
       <TopBar
         onHome={leaving.open}
+        me={
+          view.match && (
+            <span className="named-points">
+              {t("badge.you")}
+              <MatchPoints view={view} seat={view.seat} />
+            </span>
+          )
+        }
         pause={pauseControl}
         onRules={(e) => {
           news.clear();
@@ -364,7 +373,10 @@ function Opponent({
       data-turn={turn || undefined}
       data-low={low || undefined}
     >
-      <span className="opponent-name">{player.name}</span>
+      <span className="named-points">
+        <span className="opponent-name">{player.name}</span>
+        <MatchPoints view={view} seat={player.seat} />
+      </span>
       <span className="opponent-count">
         {low ? (
           <>

@@ -38,6 +38,7 @@ const view = (over: Partial<StateView> = {}): StateView => ({
   clock: { remainingMs: 30_000, totalMs: 30_000 },
   pause: null,
   myAuto: null,
+  match: null,
   turn: null,
   ...over,
 });
@@ -307,10 +308,18 @@ describe("the timer setting", () => {
         start={vi.fn()}
         leave={vi.fn()}
         setTimer={setTimer}
+        setMatch={vi.fn()}
       />
     ),
     results: (v: StateView, setTimer: () => void) => (
-      <Results view={v} error={null} again={vi.fn()} leave={vi.fn()} setTimer={setTimer} />
+      <Results
+        view={v}
+        error={null}
+        again={vi.fn()}
+        leave={vi.fn()}
+        setTimer={setTimer}
+        setMatch={vi.fn()}
+      />
     ),
   };
 

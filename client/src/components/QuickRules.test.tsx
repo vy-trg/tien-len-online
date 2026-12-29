@@ -36,6 +36,7 @@ const view = (over: Partial<StateView> = {}): StateView => ({
   clock: null,
   pause: null,
   myAuto: null,
+  match: null,
   turn: null,
   ...over,
 });
@@ -120,6 +121,7 @@ describe("quick rules sheet", () => {
       <I18nProvider initial="en">
         <Lobby
           setTimer={vi.fn()}
+          setMatch={vi.fn()}
           view={view({ phase: "lobby", whoseTurn: null })}
           code="ABCDE"
           error={null}
@@ -138,6 +140,7 @@ describe("quick rules sheet", () => {
       <I18nProvider initial="en">
         <Results
           setTimer={vi.fn()}
+          setMatch={vi.fn()}
           view={view({ phase: "finished", whoseTurn: null, finishOrder: [1, 0, 2] })}
           error={null}
           again={vi.fn()}

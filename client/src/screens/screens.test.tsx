@@ -45,6 +45,7 @@ function view(over: Partial<StateView> = {}): StateView {
     clock: null,
     pause: null,
     myAuto: null,
+    match: null,
     turn: null,
     ...over,
   };
@@ -499,6 +500,7 @@ describe("Lobby", () => {
     show(
       <Lobby
         setTimer={vi.fn()}
+        setMatch={vi.fn()}
         {...props(
           lobby({
             disconnected: [1],
@@ -519,7 +521,7 @@ describe("Lobby", () => {
 
   it("gives the host Start and Add bot, and Start needs 2 players", () => {
     const alone = props(lobby({ players: [player(0)] }));
-    show(<Lobby setTimer={vi.fn()} {...alone} />);
+    show(<Lobby setTimer={vi.fn()} setMatch={vi.fn()} {...alone} />);
     expect((screen.getByRole("button", { name: "Start Game" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
@@ -528,7 +530,7 @@ describe("Lobby", () => {
 
   it("Add bot opens a level menu; picking a level adds that bot and closes it", () => {
     const p = props(lobby({ players: [player(0)] }));
-    show(<Lobby setTimer={vi.fn()} {...p} />);
+    show(<Lobby setTimer={vi.fn()} setMatch={vi.fn()} {...p} />);
     fireEvent.click(screen.getByRole("button", { name: "Add Bot" }));
     const menu = screen.getByRole("dialog", { name: "Add Bot" });
     const levels = within(menu).getAllByRole("button");
@@ -541,7 +543,7 @@ describe("Lobby", () => {
 
   it("Esc closes the level menu without adding a bot and gives focus back", () => {
     const p = props(lobby({ players: [player(0)] }));
-    show(<Lobby setTimer={vi.fn()} {...p} />);
+    show(<Lobby setTimer={vi.fn()} setMatch={vi.fn()} {...p} />);
     const open = screen.getByRole("button", { name: "Add Bot" });
     open.focus();
     fireEvent.click(open);
@@ -553,7 +555,7 @@ describe("Lobby", () => {
 
   it("names the levels in Vietnamese", () => {
     const players = [player(0), player(1, { bot: true, difficulty: "medium" })];
-    show(<Lobby setTimer={vi.fn()} {...props(lobby({ players }))} />, "vi");
+    show(<Lobby setTimer={vi.fn()} setMatch={vi.fn()} {...props(lobby({ players }))} />, "vi");
     expect(screen.getByText("Bot · Trung bình")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Thêm bot" }));
     const menu = screen.getByRole("dialog");
@@ -566,21 +568,21 @@ describe("Lobby", () => {
 
   it("starts the game from the host's button", () => {
     const p = props(lobby());
-    show(<Lobby setTimer={vi.fn()} {...p} />);
+    show(<Lobby setTimer={vi.fn()} setMatch={vi.fn()} {...p} />);
     fireEvent.click(screen.getByRole("button", { name: "Start Game" }));
     expect(p.start).toHaveBeenCalled();
   });
 
   it("disables Add bot when the room is full", () => {
     const full = lobby({ players: [0, 1, 2, 3].map((s) => player(s)) });
-    show(<Lobby setTimer={vi.fn()} {...props(full)} />);
+    show(<Lobby setTimer={vi.fn()} setMatch={vi.fn()} {...props(full)} />);
     expect((screen.getByRole("button", { name: "Add Bot" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
   });
 
   it("hides host controls from other players", () => {
-    show(<Lobby setTimer={vi.fn()} {...props(lobby({ seat: 1 }))} />);
+    show(<Lobby setTimer={vi.fn()} setMatch={vi.fn()} {...props(lobby({ seat: 1 }))} />);
     expect(screen.queryByRole("button", { name: "Start Game" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Add Bot" })).toBeNull();
     expect(screen.getByText("Waiting for the host to start…")).toBeTruthy();
@@ -589,7 +591,7 @@ describe("Lobby", () => {
   it("copies the code and says so", async () => {
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
-    show(<Lobby setTimer={vi.fn()} {...props(lobby())} />);
+    show(<Lobby setTimer={vi.fn()} setMatch={vi.fn()} {...props(lobby())} />);
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     await waitFor(() => expect(screen.getByText("Copied")).toBeTruthy());
     expect(writeText).toHaveBeenCalledWith("K7Q2M");
@@ -597,7 +599,7 @@ describe("Lobby", () => {
 
   it("tells the player to copy by hand when the browser refuses", async () => {
     vi.stubGlobal("navigator", {});
-    show(<Lobby setTimer={vi.fn()} {...props(lobby())} />);
+    show(<Lobby setTimer={vi.fn()} setMatch={vi.fn()} {...props(lobby())} />);
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     await waitFor(() =>
       expect(screen.getByText("Select the code and copy it by hand.")).toBeTruthy(),
@@ -607,7 +609,7 @@ describe("Lobby", () => {
   it("shares with navigator.share when it exists, with a link that opens Join", async () => {
     const share = vi.fn(async () => undefined);
     vi.stubGlobal("navigator", { share });
-    show(<Lobby setTimer={vi.fn()} {...props(lobby())} />);
+    show(<Lobby setTimer={vi.fn()} setMatch={vi.fn()} {...props(lobby())} />);
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
     await waitFor(() => expect(share).toHaveBeenCalled());
     const arg = (share.mock.calls[0] as unknown as [{ url: string; text: string }])[0];
@@ -618,7 +620,7 @@ describe("Lobby", () => {
   it("falls back to copying the link when sharing is not available", async () => {
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
-    show(<Lobby setTimer={vi.fn()} {...props(lobby())} />);
+    show(<Lobby setTimer={vi.fn()} setMatch={vi.fn()} {...props(lobby())} />);
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
     await waitFor(() => expect(writeText).toHaveBeenCalled());
     expect((writeText.mock.calls[0] as unknown as [string])[0]).toContain("/?room=K7Q2M");
@@ -626,7 +628,7 @@ describe("Lobby", () => {
 
   it.each(["Home", "Leave Room"])("%s asks first, then leaves", (name) => {
     const p = props(lobby());
-    show(<Lobby setTimer={vi.fn()} {...p} />);
+    show(<Lobby setTimer={vi.fn()} setMatch={vi.fn()} {...p} />);
     fireEvent.click(screen.getByRole("button", { name }));
     const dialog = screen.getByRole("dialog", { name: "Leave this room?" });
     expect(within(dialog).getByText("Your seat will be freed for someone else.")).toBeTruthy();
@@ -640,6 +642,7 @@ describe("Lobby", () => {
     show(
       <Lobby
         setTimer={vi.fn()}
+        setMatch={vi.fn()}
         {...props(lobby({ players: [player(0), player(1, { bot: true })] }))}
       />,
     );
@@ -648,7 +651,7 @@ describe("Lobby", () => {
   });
 
   it("shows the reason when an action fails", () => {
-    show(<Lobby setTimer={vi.fn()} {...props(lobby())} error="NOT_HOST" />);
+    show(<Lobby setTimer={vi.fn()} setMatch={vi.fn()} {...props(lobby())} error="NOT_HOST" />);
     expect(screen.getByText("Only the host can do that.")).toBeTruthy();
   });
 });
@@ -1071,7 +1074,7 @@ describe("Results", () => {
   const props = (v: StateView) => ({ view: v, error: null, again: vi.fn(), leave: vi.fn() });
 
   it("lists the finish order 1st to 4th", () => {
-    show(<Results setTimer={vi.fn()} {...props(done())} />);
+    show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props(done())} />);
     const rows = [...document.querySelectorAll(".podium-row")];
     expect(rows.map((r) => r.textContent)).toEqual([
       expect.stringContaining("1stP2"),
@@ -1083,19 +1086,19 @@ describe("Results", () => {
   });
 
   it("labels places in Vietnamese", () => {
-    show(<Results setTimer={vi.fn()} {...props(done())} />, "vi");
+    show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props(done())} />, "vi");
     expect(screen.getByText("Nhất")).toBeTruthy();
     expect(screen.getByText("Bét")).toBeTruthy();
   });
 
   it("lets only the host play again", () => {
     const host = props(done());
-    const { unmount } = show(<Results setTimer={vi.fn()} {...host} />);
+    const { unmount } = show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...host} />);
     fireEvent.click(screen.getByRole("button", { name: "Play Again" }));
     expect(host.again).toHaveBeenCalled();
     unmount();
 
-    show(<Results setTimer={vi.fn()} {...props(done({ seat: 1 }))} />);
+    show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props(done({ seat: 1 }))} />);
     expect(screen.queryByRole("button", { name: "Play Again" })).toBeNull();
     expect(screen.getByText("Waiting for the host to start the next game…")).toBeTruthy();
   });
@@ -1103,7 +1106,7 @@ describe("Results", () => {
   it("leaves, and marks players who already left", () => {
     const left = done({ players: [0, 1, 2, 3].map((s) => player(s, { left: s === 2 })) });
     const p = props(left);
-    show(<Results setTimer={vi.fn()} {...p} />);
+    show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...p} />);
     expect(screen.getByText("Left")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Leave" }));
     expect(p.leave).not.toHaveBeenCalled();
@@ -1116,16 +1119,16 @@ describe("Results", () => {
   it("shows each bot's level, in both languages", () => {
     const players = [player(0), player(1, { bot: true, difficulty: "hard" })];
     const v = done({ finishOrder: [1, 0], players });
-    const { unmount } = show(<Results setTimer={vi.fn()} {...props(v)} />);
+    const { unmount } = show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props(v)} />);
     expect(screen.getByText("Bot · Hard")).toBeTruthy();
     unmount();
-    show(<Results setTimer={vi.fn()} {...props(v)} />, "vi");
+    show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props(v)} />, "vi");
     expect(screen.getByText("Bot · Khó")).toBeTruthy();
   });
 
   it("opens the same dialog from Home, and says the room closes for the last human", () => {
     const players = [0, 1, 2, 3].map((s) => player(s, { bot: s === 1 || s === 2, left: s === 3 }));
-    show(<Results setTimer={vi.fn()} {...props(done({ players }))} />);
+    show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props(done({ players }))} />);
     fireEvent.click(screen.getByRole("button", { name: "Home" }));
     expect(screen.getByText("Nobody else is here, so the room will close.")).toBeTruthy();
   });
@@ -1143,9 +1146,9 @@ describe("Results", () => {
     { order: [1, 0], en: "The next game is yours!", vi: "Ván sau là của bạn!" },
   ])("has a message for finishing in $order", ({ order, en, vi: vietnamese }) => {
     const v = done({ finishOrder: order, players: [...order].sort().map((s) => player(s)) });
-    show(<Results setTimer={vi.fn()} {...props(v)} />);
+    show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props(v)} />);
     expect(screen.getByText(en)).toBeTruthy();
-    show(<Results setTimer={vi.fn()} {...props(v)} />, "vi");
+    show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props(v)} />, "vi");
     expect(screen.getByText(vietnamese)).toBeTruthy();
   });
 
@@ -1154,13 +1157,15 @@ describe("Results", () => {
     const won = done({ finishOrder: [0, 1, 2, 3] });
 
     it("shows for the winner, once per game", () => {
-      const first = show(<Results setTimer={vi.fn()} {...props(won)} />);
+      const first = show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props(won)} />);
       expect(confetti()).toBeTruthy();
       first.unmount();
-      const reload = show(<Results setTimer={vi.fn()} {...props(won)} />);
+      const reload = show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props(won)} />);
       expect(confetti()).toBeNull();
       reload.unmount();
-      show(<Results setTimer={vi.fn()} {...props({ ...won, gameId: "room:2" })} />);
+      show(
+        <Results setTimer={vi.fn()} setMatch={vi.fn()} {...props({ ...won, gameId: "room:2" })} />,
+      );
       expect(confetti()).toBeTruthy();
     });
 
@@ -1168,7 +1173,7 @@ describe("Results", () => {
       vi.useFakeTimers();
       try {
         const p = props(won);
-        show(<Results setTimer={vi.fn()} {...p} />);
+        show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...p} />);
         expect(confetti()?.classList.contains("confetti")).toBe(true);
         fireEvent.click(screen.getByRole("button", { name: "Play Again" }));
         expect(p.again).toHaveBeenCalled();
@@ -1182,16 +1187,16 @@ describe("Results", () => {
     });
 
     it("never shows for the other places", () => {
-      show(<Results setTimer={vi.fn()} {...props({ ...won, seat: 1 })} />);
+      show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props({ ...won, seat: 1 })} />);
       expect(confetti()).toBeNull();
     });
 
     it("scales the headline in for 1st place only", () => {
       const headline = () => document.querySelector(".result-message") as HTMLElement;
-      const first = show(<Results setTimer={vi.fn()} {...props(won)} />);
+      const first = show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props(won)} />);
       expect(headline().hasAttribute("data-celebrate")).toBe(true);
       first.unmount();
-      show(<Results setTimer={vi.fn()} {...props({ ...won, seat: 1 })} />);
+      show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props({ ...won, seat: 1 })} />);
       expect(headline().hasAttribute("data-celebrate")).toBe(false);
     });
 
@@ -1199,7 +1204,7 @@ describe("Results", () => {
       vi.stubGlobal("matchMedia", (query: string) => ({
         matches: query.includes("prefers-reduced-motion"),
       }));
-      show(<Results setTimer={vi.fn()} {...props(won)} />);
+      show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props(won)} />);
       expect(confetti()).toBeNull();
       expect(document.querySelector(".result-message")?.hasAttribute("data-celebrate")).toBe(false);
     });
@@ -1209,7 +1214,7 @@ describe("Results", () => {
         throw new Error("blocked");
       };
       vi.stubGlobal("sessionStorage", { getItem: blocked, setItem: blocked, clear: () => {} });
-      show(<Results setTimer={vi.fn()} {...props(won)} />);
+      show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props(won)} />);
       expect(confetti()).toBeTruthy();
     });
   });
@@ -1224,6 +1229,7 @@ describe("Results", () => {
     show(
       <Results
         setTimer={vi.fn()}
+        setMatch={vi.fn()}
         {...props(done({ players, myStats: { roundsWon: 4, chops: 1 } }))}
       />,
     );
