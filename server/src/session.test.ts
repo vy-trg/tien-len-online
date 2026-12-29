@@ -245,9 +245,11 @@ describe("room:leave on the Results screen", () => {
   it("a human who is the only one left can add a bot and play again", async () => {
     const [host, p1] = (await finishedRoom(2)) as [Client, Client];
     await emit(p1.socket, "room:leave");
+    // The fast game used up most of the 10 requests per second a socket may send.
+    await new Promise((r) => setTimeout(r, 500));
     expect(await emit(host.socket, "game:again")).toMatchObject({ code: "NOT_ENOUGH_PLAYERS" });
     expect((await emit(host.socket, "room:addBot", { difficulty: "easy" })).ok).toBe(true);
-    expect((await emit(host.socket, "game:again")).ok).toBe(true);
+    expect(await emit(host.socket, "game:again")).toMatchObject({ ok: true });
     await waitFor(() => last(host).phase === "playing", "next game");
     expect(last(host).players[1]).toMatchObject({ bot: true });
   }, 30000);
