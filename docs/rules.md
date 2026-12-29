@@ -21,6 +21,16 @@
 - Passing locks you out until the round ends. The round ends when everyone else still in the round has passed; the last player to play leads the next round.
 - Players finish in order 1st to 4th.
 
+## Leaving a game
+
+- Leaving is final, and nobody plays for the player who left. Their cards are out of play and never shown.
+- A player who leaves with cards takes the last place still free: with several leavers, the one who left first is last. A player who was already out of cards keeps their place.
+- They are skipped in the turn order. If it was their turn, the next player acts.
+- A play of theirs on the table still has to be beaten. If nobody beats it, the next player still in the game leads.
+- If they had to open the first game, the player who now has the lowest card opens and must include it.
+- When only one player still has cards, the game ends. With two players, the one who stays wins.
+- The next game has only the players who are still there. If the last winner left, the next in the finish order leads. A bot added between games has no place in it, so it does not lead.
+
 ## Match to 10 points
 
 A room option, not a game rule: the host chooses "Play to: No limit / 10 points" between games. Without a limit, nothing below applies.
@@ -31,6 +41,7 @@ A room option, not a game rule: the host chooses "Play to: No limit / 10 points"
   - 2 players: 3 / 0
 - The match ends after a game when the highest total is 10 or more and only one player has it. If the top is tied, everyone plays another game.
 - The room scoreboard (+3 / +1 / -1 / -3) does not change during a match.
-- The winner of the last game leads the next one, also in a new match. A new match starts from 0.
-- When a player leaves, the others keep their points. The bot that takes the seat starts at 0. A player who leaves after their last card still gets the points of that game.
+- The winner of the last game leads the next one, also in a new match, unless they left. A new match starts from 0.
+- When a player leaves, the others keep their points and play on for the points of the smaller number of players. A bot that joins starts at 0.
+- A player who left before the end of a game cannot win the match or keep it tied, also if they left after their last card. Only the players still in the room count.
 - Switching the match off loses its points.
