@@ -36,7 +36,7 @@ const end = (state: RoomState, finishOrder: number[]): RoomState =>
 const games = (state: RoomState, ...orders: number[][]): RoomState =>
   orders.reduce((s, order) => end(deal(s), order), state);
 const apply = (state: RoomState, events: GameEvent[]) => events.reduce(applyEvent, state);
-/** Play again, with the bots that take the seats of players who left. */
+/** Play again, without the players who left. */
 const again = (state: RoomState): RoomState => {
   const decision = decideRestart(state, state.host);
   if (!decision.ok) throw new Error(decision.code);
@@ -157,32 +157,74 @@ describe("a match", () => {
 });
 
 describe("leaving during a match", () => {
-  it("keeps everyone's points, and the bot that takes the seat starts at 0", () => {
-    const state = games(matchRoom(3), [1, 0, 2], [1, 2, 0]);
-    expect(points(state)).toEqual([2, 6, 2]);
-    const without = leave(state, 1);
-    expect(points(without)).toEqual([2, 6, 2]);
-    const next = again(without);
-    expect(next.players[1]).toMatchObject({ bot: true });
-    expect(points(next)).toEqual([2, 0, 2]);
+  it("keeps the others' points, with the points for fewer players from then on", () => {
+    const state = leave(games(matchRoom(4), [1, 0, 2, 3], [1, 2, 0, 3]), 1);
+    expect(points(state)).toEqual([3, 6, 3, 0]);
+    const next = again(state);
+    expect(points(next)).toEqual([3, 3, 0]);
     expect(next.game?.whoseTurn).toBe(1);
+    expect(match(end(next, [2, 0, 1]))).toMatchObject({ points: [5, 3, 3], lastGame: [2, 0, 3] });
   });
 
   it("starts from 0 for everyone when the winner of the match left", () => {
-    const over = games(matchRoom(2), [0, 1], [0, 1], [1, 0], [0, 1], [0, 1]);
-    expect(match(over)).toMatchObject({ points: [12, 3], winner: 0 });
+    const over = games(matchRoom(3), ...Array(4).fill([0, 1, 2]));
+    expect(match(over)).toMatchObject({ points: [12, 8, 0], winner: 0 });
     const without = leave(over, 0);
-    expect(match(without)).toMatchObject({ points: [12, 3], winner: 0 });
+    expect(match(without)).toEqual(match(over));
     expect(points(again(without))).toEqual([0, 0]);
   });
 
-  it("does not end the match when one of two tied players leaves", () => {
+  /** 0 and 1 have 10 points each and play another game. */
+  const tiedAt10 = () =>
+    deal(games(matchRoom(4), [0, 1, 2, 3], [0, 1, 2, 3], [1, 0, 2, 3], [1, 0, 2, 3]));
+
+  it("a player who left can never win the match, not even after their last card", () => {
+    const running = deal(games(matchRoom(3), ...Array(3).fill([0, 1, 2])));
+    expect(points(running)).toEqual([9, 6, 0]);
+    // Out of cards first, then gone: 12 points, but the others are below 10.
+    const out = { ...running, game: { ...running.game!, finished: [0] } };
+    const over = end(leave(out, 0), [0, 2, 1]);
+    expect(match(over)).toMatchObject({ points: [12, 6, 2], winner: null, gone: [0] });
+    const next = again(over);
+    expect(match(next)).toEqual({ target: 10, points: [6, 2], lastGame: null, winner: null });
+    expect(next.game?.whoseTurn).toBe(1);
+  });
+
+  it("a player who left cannot keep the match tied", () => {
+    const state = leave(tiedAt10(), 1);
+    const over = end(state, [2, 3, 0, 1]);
+    expect(match(over)).toMatchObject({ points: [11, 10, 7, 2], winner: 0, gone: [1] });
+    // Level at 10 at the end: the one who is still here wins.
+    const level = { ...tiedAt10(), match: { ...tiedAt10().match!, points: [9, 10, 0, 0] } };
+    expect(match(end(leave(level, 1), [2, 3, 0, 1]))).toMatchObject({
+      points: [10, 10, 3, 2],
+      winner: 0,
+    });
+    // Ahead at the end, after leaving without cards.
+    const out = { ...tiedAt10(), game: { ...tiedAt10().game!, finished: [1] } };
+    expect(match(end(leave(out, 1), [1, 0, 2, 3]))).toMatchObject({
+      points: [12, 13, 5, 0],
+      winner: 0,
+    });
+  });
+
+  it("two players who stay can still be tied, and then the match goes on", () => {
+    const state = leave(tiedAt10(), 3);
+    expect(match(end(state, [2, 0, 1, 3]))).toMatchObject({ points: [12, 11, 7, 0], winner: 0 });
+    const level = {
+      ...tiedAt10(),
+      match: { ...tiedAt10().match!, points: [10, 11, 0, 0] },
+    };
+    expect(match(end(leave(level, 3), [2, 0, 1, 3]))).toMatchObject({ winner: null });
+  });
+
+  it("goes to another game when one of two tied players leaves afterwards", () => {
     const tied = games(matchRoom(3), [0, 1, 2], [0, 1, 2], [1, 0, 2], [1, 0, 2]);
     const without = leave(tied, 0);
-    expect(match(without)?.winner).toBeNull();
+    expect(match(without)).toEqual(match(tied));
     const next = again(without);
-    expect(match(next)).toMatchObject({ points: [0, 10, 0], winner: null });
-    expect(match(end(next, [0, 2, 1]))).toMatchObject({ points: [3, 10, 2], winner: 1 });
+    expect(match(next)).toMatchObject({ points: [10, 0], winner: null });
+    expect(match(end(next, [1, 0]))).toMatchObject({ points: [10, 3], winner: 0 });
   });
 
   it("does not let a person take a seat after the first game", () => {

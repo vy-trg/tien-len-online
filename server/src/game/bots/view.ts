@@ -18,7 +18,9 @@ export interface BotView {
   } | null;
   readonly passed: readonly number[];
   readonly finished: readonly number[];
-  /** Indexed by seat. */
+  /** Left the game while they had cards. */
+  readonly left: readonly number[];
+  /** Indexed by seat; 0 for players who left, as at the table. */
   readonly cardCounts: readonly number[];
   /** Every card played so far this game. */
   readonly played: readonly Card[];
@@ -48,7 +50,8 @@ export function botViewOf(
       : null,
     passed: [...game.passed],
     finished: [...game.finished],
-    cardCounts: game.hands.map((h) => h.length),
+    left: [...(game.left ?? [])],
+    cardCounts: game.hands.map((h, s) => (game.left?.includes(s) ? 0 : h.length)),
     played: [...played],
     // Like the players' view: only the seat that must lead with it is told.
     requiredCard: game.whoseTurn === seat ? game.requiredCard : null,

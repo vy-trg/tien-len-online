@@ -3,6 +3,7 @@ import {
   classify,
   isChop,
   isGameOver,
+  leaveGame,
   startFirstGame,
   startLaterGame,
   type Card,
@@ -37,8 +38,9 @@ export type GameEvent =
   | {
       type: "PlayerJoined";
       /**
-       * Humans have a tokenHash; bots have `bot: true` and no token. After the lobby it can only
-       * be a new bot taking the seat of a player who left.
+       * Humans have a tokenHash; bots have `bot: true` and no token. On the Results screen it can
+       * only be a new bot, with the next free seat number. In older logs it has the seat of a
+       * player who left instead.
        */
       payload: {
         seat: number;
@@ -53,17 +55,20 @@ export type GameEvent =
       type: "PlayerLeft";
       /**
        * In the lobby (no `phase`) later seats shift down; see seatsAfterLeave. With
-       * a `phase`, the room's phase at that moment, seat numbers stay and the seat is only marked
-       * left. During a game a PlayerJoined with a bot follows if the seat still has cards. `host`
-       * names the new host when the host leaves; the server picks it using connection state,
-       * which the log does not hold.
+       * a `phase`, the room's phase at that moment, seat numbers stay until the next game and the
+       * seat is only marked left. `host` names the new host when the host leaves; the server picks
+       * it using connection state, which the log does not hold.
        */
       payload: { seat: number; phase?: "playing" | "finished"; host?: number };
     }
   | {
       type: "GameStarted";
-      /** requiredCard is null for every game after the first. */
-      payload: { hands: Card[][]; leader: number; requiredCard: Card | null };
+      /**
+       * requiredCard is null for every game after the first. `seats`, only there if someone has
+       * left since the last game, lists the seats that play on: the first becomes seat 0, and so
+       * on. `hands` and `leader` use the new numbers.
+       */
+      payload: { hands: Card[][]; leader: number; requiredCard: Card | null; seats?: number[] };
     }
   /** `auto`: the server moved because the player's time ran out. */
   | { type: "Played"; payload: { seat: number; cards: Card[]; auto?: true } }
@@ -82,9 +87,9 @@ export interface Player {
   readonly bot: boolean;
   /** Null for humans. */
   readonly difficulty: Difficulty | null;
-  /** Left on the Results screen or after their last card; the seat keeps its number until a bot takes it. */
+  /** Left during or after the game; gone from the room when the next one starts. */
   readonly left: boolean;
-  /** Points over the finished games outside a match; a bot that takes a seat starts at 0. */
+  /** Points over the finished games outside a match; a new bot starts at 0. */
   readonly score: number;
 }
 
@@ -133,16 +138,19 @@ const POINTS: Record<number, readonly number[]> = {
   4: [3, 1, -1, -3],
 };
 
-const newGame = (state: RoomState, game: GameState): RoomState => ({
+/** `seats`: the seat each player had before, by new seat. */
+const newGame = (state: RoomState, game: GameState, seats: readonly number[]): RoomState => ({
   ...state,
+  host: seats.indexOf(state.host),
+  players: seats.map((old, seat) => ({ ...(state.players[old] as Player), seat })),
   phase: "playing",
   game,
   gameNumber: state.gameNumber + 1,
-  stats: state.players.map(() => ({ roundsWon: 0, chops: 0 })),
+  stats: seats.map(() => ({ roundsWon: 0, chops: 0 })),
   tableIsChop: false,
   played: [],
   autoMoves: undefined,
-  ...(state.match && { match: startMatchGame(state.match, state.players.length) }),
+  ...(state.match && { match: startMatchGame(state.match, seats) }),
 });
 
 /**
@@ -158,6 +166,9 @@ export function seatsAfterLeave(players: readonly Player[], leaving: number): Ma
   }
   return new Map(remaining.map((p, i) => [p.seat, i]));
 }
+
+/** The players who are in the next game, or already in this one, and did not leave. */
+export const staying = (players: readonly Player[]): Player[] => players.filter((p) => !p.left);
 
 /** Lowest-numbered human who is still in the room, other than `except`. */
 function lowestHuman(players: readonly Player[], except: number): number | undefined {
@@ -199,13 +210,11 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
     case "PlayerJoined": {
       const { seat, name, tokenHash, bot = false } = event.payload;
       const difficulty = bot ? (event.payload.difficulty ?? "easy") : null;
-      if (state.phase !== "lobby") {
-        // A new bot takes the seat of a player who left: at once if it still has cards to play,
-        // otherwise before the next game is dealt.
-        if (!bot || !state.players[seat]?.left) fail(event, "only a bot can take a seat left");
-        if (state.phase === "playing" && state.game?.finished.includes(seat)) {
-          fail(event, "that seat has finished this game");
-        }
+      if (state.phase === "playing") fail(event, "a game is in progress");
+      if (state.phase === "finished" && !bot) fail(event, "only a bot can join after a game");
+      if (state.phase === "finished" && seat < state.players.length) {
+        // Older logs only: just before the next game a bot took the seat of a player who left.
+        if (!state.players[seat]?.left) fail(event, "that seat is taken");
         const players = state.players.map((p) =>
           p.seat === seat
             ? { seat, name, tokenHash: null, bot: true, difficulty, left: false, score: 0 }
@@ -213,7 +222,9 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
         );
         return { ...state, players, match: state.match && resetSeat(state.match, seat) };
       }
-      if (seat !== state.players.length || seat >= MAX_PLAYERS) fail(event, "bad seat");
+      if (seat !== state.players.length || staying(state.players).length >= MAX_PLAYERS) {
+        fail(event, "bad seat");
+      }
       if (!bot && tokenHash === undefined) fail(event, "a human needs a token");
       const player: Player = {
         seat,
@@ -243,7 +254,16 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
         const next = host ?? (seat === state.host ? lowestHuman(players, seat) : undefined);
         if (host !== undefined && players[host]?.bot !== false) fail(event, "host must be human");
         if (host !== undefined && players[host]?.left) fail(event, "host must still be here");
-        return { ...state, players, host: next ?? state.host };
+        const left = { ...state, players, host: next ?? state.host };
+        if (state.phase === "finished" || !state.game) return left;
+        const { table } = state.game;
+        const game = leaveGame(state.game, seat);
+        if (!table || (game.table && !isGameOver(game))) return { ...left, game };
+        // That ended the round, which goes to whoever made the last play.
+        const stats = state.stats.map((s, i) =>
+          i === table.seat ? { ...s, roundsWon: s.roundsWon + 1 } : s,
+        );
+        return { ...left, game, stats, tableIsChop: game.table !== null && state.tableIsChop };
       }
       if (phase !== undefined) fail(event, "the phase does not match the room");
       const newSeat = seatsAfterLeave(state.players, seat);
@@ -255,15 +275,17 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
     }
     case "GameStarted": {
       const { hands, leader, requiredCard } = event.payload;
-      if (hands.length !== state.players.length) fail(event, "hands do not match players");
+      const seats = event.payload.seats ?? state.players.map((p) => p.seat);
+      if (seats.some((s) => state.players[s]?.left !== false)) fail(event, "that player is gone");
+      if (hands.length !== seats.length) fail(event, "hands do not match players");
       if (state.phase === "lobby") {
         if (!requiredCard) fail(event, "the first game needs a required card");
         const game: GameState = { ...startFirstGame(hands), whoseTurn: leader, requiredCard };
-        return newGame(state, game);
+        return newGame(state, game, seats);
       }
       if (state.phase !== "finished" || !state.game) fail(event, "game already in progress");
       const game: GameState = { ...startLaterGame(hands, state.game.finished), whoseTurn: leader };
-      return newGame(state, game);
+      return newGame(state, game, seats);
     }
     case "Played":
     case "Passed": {
@@ -307,7 +329,8 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
       }
       const { finished } = state.game;
       if (state.match) {
-        return { ...state, phase: "finished", match: finishMatchGame(state.match, finished) };
+        const gone = state.players.filter((p) => p.left).map((p) => p.seat);
+        return { ...state, phase: "finished", match: finishMatchGame(state.match, finished, gone) };
       }
       const points = POINTS[state.players.length] ?? [];
       const players = state.players.map((p) => ({
@@ -321,19 +344,33 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
   }
 }
 
-/**
- * The seq after the event that began the current turn, given the seq of the first event; undefined
- * if none of them began one. Unlike the end of the log it stays the same when someone leaves.
- */
-export function turnStart(events: readonly GameEvent[], firstSeq = 0): number | undefined {
-  const began = events
-    .map((e) => e.type === "GameStarted" || e.type === "Played" || e.type === "Passed")
-    .lastIndexOf(true);
-  return began < 0 ? undefined : firstSeq + began + 1;
+/** A room, and the number of its current turn: the seq after the event that began it. */
+export interface Progress {
+  readonly state: RoomState | null;
+  readonly turn: number;
 }
 
-export const replay = (events: readonly GameEvent[]): RoomState => {
-  const state = events.reduce<RoomState | null>(applyEvent, null);
-  if (!state) throw new Error("Cannot replay an empty event log");
-  return state;
-};
+/**
+ * Applies events whose first has number `seq`. Someone leaving begins a new turn only if it was
+ * theirs, so that nobody else gets more time or has their move refused.
+ */
+export const applyEvents = (from: Progress, events: readonly GameEvent[], seq: number) =>
+  events.reduce(
+    ({ state, turn }, event, i) => {
+      const next = applyEvent(state, event);
+      const began =
+        event.type === "GameStarted" ||
+        event.type === "Played" ||
+        event.type === "Passed" ||
+        (event.type === "PlayerLeft" && next.game?.whoseTurn !== state?.game?.whoseTurn);
+      return { state: next, turn: began ? seq + i + 1 : turn };
+    },
+    from as { state: RoomState; turn: number },
+  );
+
+export function replayProgress(events: readonly GameEvent[]): { state: RoomState; turn: number } {
+  if (events.length === 0) throw new Error("Cannot replay an empty event log");
+  return applyEvents({ state: null, turn: 0 }, events, 0);
+}
+
+export const replay = (events: readonly GameEvent[]): RoomState => replayProgress(events).state;

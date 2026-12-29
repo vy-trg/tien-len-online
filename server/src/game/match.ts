@@ -7,11 +7,13 @@ export interface Match {
   readonly points: readonly number[] | null;
   /** By seat, what the game that just finished gave; null while a game is running. */
   readonly lastGame: readonly number[] | null;
-  /**
-   * Set when a game ends the match. Kept instead of worked out again from the points, because
-   * the points of a seat go back to 0 when its player leaves.
-   */
+  /** Set when a game ends the match. Stays when that player leaves afterwards. */
   readonly winner: number | null;
+  /**
+   * Seats whose players had left when the last game ended: they cannot win the match or keep it
+   * tied. Missing when there were none.
+   */
+  readonly gone?: readonly number[];
 }
 
 /** Points by finishing place, for each number of players. */
@@ -28,10 +30,15 @@ export function gamePoints(finishOrder: readonly number[]): number[] {
 }
 
 /** The seat that has the most points, if that is enough and nobody else has as many. */
-export function matchWinner(points: readonly number[], target: number): number | null {
-  const top = Math.max(...points);
-  const seat = points.indexOf(top);
-  return top >= target && points.lastIndexOf(top) === seat ? seat : null;
+export function matchWinner(
+  points: readonly number[],
+  target: number,
+  gone: readonly number[] = [],
+): number | null {
+  const here = points.map((p, seat) => (gone.includes(seat) ? -Infinity : p));
+  const top = Math.max(...here);
+  const seat = here.indexOf(top);
+  return top >= target && here.lastIndexOf(top) === seat ? seat : null;
 }
 
 export const newMatch = (target: MatchTarget): Match => ({
@@ -41,20 +48,32 @@ export const newMatch = (target: MatchTarget): Match => ({
   winner: null,
 });
 
-/** A new game: the first one of a match, or the one after a match that was won, starts from 0. */
-export function startMatchGame(match: Match, seats: number): Match {
-  const points =
-    match.points && match.winner === null ? match.points : Array<number>(seats).fill(0);
-  return { ...match, points, lastGame: null, winner: null };
+/**
+ * A new game: the first one of a match, or the one after a match that was won, starts from 0.
+ * `seats` has the seat each player had before, by new seat; a new bot has no points yet.
+ */
+export function startMatchGame({ target, points, winner }: Match, seats: readonly number[]): Match {
+  const goesOn = winner === null;
+  return {
+    target,
+    points: seats.map((old) => (goesOn && points?.[old]) || 0),
+    lastGame: null,
+    winner: null,
+  };
 }
 
-export function finishMatchGame(match: Match, finishOrder: readonly number[]): Match {
+export function finishMatchGame(
+  match: Match,
+  finishOrder: readonly number[],
+  gone: readonly number[],
+): Match {
   const lastGame = gamePoints(finishOrder);
   const points = lastGame.map((won, seat) => (match.points?.[seat] ?? 0) + won);
-  return { ...match, points, lastGame, winner: matchWinner(points, match.target) };
+  const winner = matchWinner(points, match.target, gone);
+  return { ...match, points, lastGame, winner, ...(gone.length > 0 && { gone }) };
 }
 
-/** Someone new takes a seat. */
+/** Older logs only: a bot takes the seat of a player who left. */
 export const resetSeat = (match: Match, seat: number): Match => ({
   ...match,
   points: match.points?.map((p, i) => (i === seat ? 0 : p)) ?? null,

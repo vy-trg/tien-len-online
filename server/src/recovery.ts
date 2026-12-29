@@ -1,5 +1,5 @@
 import type { EventStore } from "./db/eventStore";
-import { replay, turnStart, type RoomState } from "./game/events";
+import { replayProgress } from "./game/events";
 import { createRoom, IDLE_MS, type RoomRegistry } from "./rooms";
 
 /**
@@ -20,16 +20,16 @@ export async function recoverRooms(
       continue;
     }
     const events = await store.load(game.gameId);
-    let state: RoomState;
+    let progress: ReturnType<typeof replayProgress>;
     try {
-      state = replay(events);
+      progress = replayProgress(events);
     } catch (err) {
       // One broken log must not keep the other rooms from coming back.
       console.error(`[recovery] cannot replay game ${game.gameId}`, err);
       continue;
     }
     // Every human left, so nobody holds a token that could open this room again.
-    if (state.players.every((p) => p.bot || p.left)) {
+    if (progress.state.players.every((p) => p.bot || p.left)) {
       await abandon();
       continue;
     }
@@ -37,9 +37,8 @@ export async function recoverRooms(
       createRoom({
         gameId: game.gameId,
         code: game.roomCode,
-        state,
+        ...progress,
         nextSeq: events.length,
-        turn: turnStart(events),
         now: game.lastActivity,
       }),
     );

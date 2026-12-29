@@ -104,13 +104,15 @@ describe("whole matches", () => {
 });
 
 describe("leaving between the games of a match", () => {
-  it("keeps the others' points and starts the new bot at 0", async () => {
+  it("keeps the others' points and starts a new bot at 0", async () => {
     const { clients } = await matchRoom(3);
     const [host, guest, leaver] = clients as [FakeClient, FakeClient, FakeClient];
     await host.send("game:start");
     await playGame(clients);
     const before = host.view.match!.points!;
     await leaver.send("room:leave");
+    expect(host.view.match!.points).toEqual(before);
+    await host.send("room:addBot", { difficulty: "medium" });
     expect(host.view.match!.points).toEqual(before);
     await host.send("game:again");
     expect(guest.view.match!.points).toEqual([before[0], before[1], 0]);

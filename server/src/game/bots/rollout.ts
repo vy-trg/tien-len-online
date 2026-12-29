@@ -104,6 +104,8 @@ export interface Position {
   readonly table: { readonly seat: number; readonly combo: ValidCombo } | null;
   readonly passed: readonly number[];
   readonly finished: readonly number[];
+  /** Out of the game with cards; they come last. */
+  readonly left?: readonly number[];
   /** Each seat's bot level; null for a human. */
   readonly levels: readonly (Difficulty | null)[];
 }
@@ -125,10 +127,10 @@ export function finishingPlace(
   me: number,
   first?: number,
 ): number {
-  const { seats } = position;
+  const { seats, left: gone = [] } = position;
   const left = players.map((p) => p.planner.full);
   const counts = left.map(bitCount);
-  const done = left.map((_, s) => position.finished.includes(s));
+  const done = left.map((_, s) => position.finished.includes(s) || gone.includes(s));
   const passed = left.map((_, s) => position.passed.includes(s));
   let finished = position.finished.length;
   let table: ValidCombo | null = position.table?.combo ?? null;
@@ -164,7 +166,7 @@ export function finishingPlace(
         done[seat] = true;
         finished++;
         // Only `me` still has cards.
-        if (finished === seats - 1) return finished;
+        if (finished + gone.length === seats - 1) return finished;
       }
     } else {
       passed[seat] = true;

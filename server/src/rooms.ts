@@ -31,7 +31,7 @@ export interface Room {
   state: RoomState;
   /** Next free seq in this game's event log. */
   nextSeq: number;
-  /** Identifies the current turn: nextSeq when it began. Someone leaving does not change it. */
+  /** Identifies the current turn: nextSeq when it began. */
   turn: number;
   lastActivity: number;
   /** Live connection per human seat. A human seat missing here is shown as disconnected. */
@@ -60,7 +60,7 @@ export function createRoom(init: {
   code: string;
   state: RoomState;
   nextSeq: number;
-  /** Only for a room that comes from its log. */
+  /** Not needed for a room without a game. */
   turn?: number;
   now: number;
 }): Room {
@@ -70,7 +70,7 @@ export function createRoom(init: {
     code: init.code,
     state: init.state,
     nextSeq: init.nextSeq,
-    turn: init.turn ?? init.nextSeq,
+    turn: init.turn ?? 0,
     lastActivity: init.now,
     sockets: new Map(),
     botTimer: undefined,
