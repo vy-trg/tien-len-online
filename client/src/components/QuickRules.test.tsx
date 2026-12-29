@@ -144,6 +144,7 @@ describe("quick rules sheet", () => {
           view={view({ phase: "finished", whoseTurn: null, finishOrder: [1, 0, 2] })}
           error={null}
           again={vi.fn()}
+          addBot={vi.fn()}
           leave={vi.fn()}
           onFullRules={onFullRules}
         />

@@ -199,11 +199,9 @@ describe("an automatic play", () => {
 
 describe("when someone leaves during the game", () => {
   it.each([
-    ["en", "Bot 1", "Lan left. Bot 1 plays on."],
-    ["vi", "Bot 1", "Lan đã rời phòng. Bot 1 chơi tiếp."],
-    ["en", null, "Lan left. A bot joins in the next game."],
-    ["vi", null, "Lan đã rời phòng. Bot sẽ vào ở ván sau."],
-  ] as const)("the others are told for a moment (%s, %s)", (lang, bot, text) => {
+    ["en", "Lan left."],
+    ["vi", "Lan đã rời phòng."],
+  ] as const)("the others are told for a moment (%s)", (lang, text) => {
     vi.useFakeTimers();
     localStorage.setItem("tienlen.lang", lang);
     localStorage.setItem("tienlen.session", JSON.stringify({ code: "ABCDE", seatToken: "t" }));
@@ -213,7 +211,7 @@ describe("when someone leaves during the game", () => {
       socket.connectNow();
       socket.fire("state", view());
       socket.fire("turn:auto", { seat: 1, cards: null });
-      socket.fire("player:left", { name: "Lan", bot });
+      socket.fire("player:left", { name: "Lan" });
     });
     expect(document.querySelectorAll(".toast")).toHaveLength(1);
     expect(screen.getByText(text)).toBeTruthy();
@@ -342,6 +340,7 @@ describe("the timer setting", () => {
         view={v}
         error={null}
         again={vi.fn()}
+        addBot={vi.fn()}
         leave={vi.fn()}
         setTimer={setTimer}
         setMatch={vi.fn()}

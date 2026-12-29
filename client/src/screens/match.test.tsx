@@ -56,6 +56,7 @@ const results = (v: StateView, lang?: Lang) => {
       error={null}
       again={vi.fn()}
       leave={vi.fn()}
+      addBot={vi.fn()}
       setTimer={vi.fn()}
       setMatch={setMatch}
     />,
@@ -86,6 +87,43 @@ const rows = (name: string) =>
     .map((row) => [...row.children].map((cell) => cell.textContent));
 const confetti = () => document.querySelector(".confetti");
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+describe("a match with players who left", () => {
+  const left = (...seats: number[]) =>
+    [0, 1, 2].map((seat) => player(seat, { left: seats.includes(seat) }));
+
+  it("ranks those who stayed and gives no place to who left during the game", () => {
+    const match = { target: 10, points: [11, 12, 4], lastGame: [2, 3, 0], winner: 0, gone: [1] };
+    results(view({ players: left(1), match } as Partial<StateView>));
+    expect(rows("Final standings").slice(1)).toEqual([
+      ["1st", "An", "+2", "11"],
+      ["2nd", "Chi", "0", "4"],
+      ["–", "Bình", "+3", "12"],
+    ]);
+  });
+
+  it("does not call one player tied, and shows no points to go for who left", () => {
+    const match = { target: 10, points: [6, 12, 4], lastGame: [2, 3, 0], winner: null, gone: [1] };
+    results(view({ players: left(1), match } as Partial<StateView>));
+    expect(screen.queryByText(/tied at the top/)).toBeNull();
+    expect(rows("Match to 10 points").slice(1)).toEqual([
+      ["An", "+2", "6", "4"],
+      ["Chi", "0", "4", "6"],
+      ["Bình", "+3", "12", "–"],
+    ]);
+  });
+
+  it("keeps the standings when someone leaves afterwards, and leaves out a new bot", () => {
+    const match = { target: 10, points: [8, 12, 4], lastGame: [2, 3, 0], winner: 1 };
+    const players = [...left(1), player(3, { name: "Bot 1", bot: true })];
+    results(view({ players, match } as Partial<StateView>));
+    expect(rows("Final standings").slice(1)).toEqual([
+      ["1st", "Bình", "+3", "12"],
+      ["2nd", "An", "+2", "8"],
+      ["3rd", "Chi", "0", "4"],
+    ]);
+  });
+});
 
 describe("the Play to setting", () => {
   it.each([

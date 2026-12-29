@@ -93,11 +93,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
     return view.phase === "playing" && view.hand.length > 0 ? null : autoText(t, auto.cards);
   }
   const { left } = state;
-  const news = left
-    ? left.bot
-      ? t("left.botPlays", { name: left.name, bot: left.bot })
-      : t("left.botNext", { name: left.name })
-    : autoPlayNews();
+  const news = left ? t("table.playerLeft", { name: left.name }) : autoPlayNews();
 
   let screen;
   if (offlinePage) {
@@ -166,6 +162,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
         view={view}
         error={error}
         again={store.again}
+        addBot={store.addBot}
         leave={store.leave}
         setTimer={store.setTimer}
         setMatch={store.setMatch}

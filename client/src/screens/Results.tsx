@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AddBot } from "../components/AddBot";
 import { Badge, BotBadge, ErrorLine } from "../components/Common";
 import { Confetti, prefersReducedMotion } from "../components/Confetti";
 import { leaveCase, useLeaveDialog } from "../components/Leave";
@@ -10,19 +11,31 @@ import { TimerSetting } from "../components/TimerSetting";
 import { TopBar } from "../components/TopBar";
 import { useI18n } from "../i18nContext";
 import type { MessageKey } from "../i18n";
-import type { MatchTarget, StateView, TurnSeconds } from "../protocol";
+import type { Difficulty, MatchTarget, StateView, TurnSeconds } from "../protocol";
+
+const MAX_PLAYERS = 4;
 
 interface Props {
   view: StateView;
   error: string | null;
   again(): void;
   leave(): void;
+  addBot(difficulty: Difficulty): void;
   setTimer(seconds: TurnSeconds | null): void;
   setMatch(target: MatchTarget | null): void;
   onFullRules?(): void;
 }
 
-export function Results({ view, error, again, leave, setTimer, setMatch, onFullRules }: Props) {
+export function Results({
+  view,
+  error,
+  again,
+  leave,
+  addBot,
+  setTimer,
+  setMatch,
+  onFullRules,
+}: Props) {
   const { t } = useI18n();
   const [rulesOpener, setRulesOpener] = useState<HTMLElement | null>(null);
   const isHost = view.host === view.seat;
@@ -35,6 +48,9 @@ export function Results({ view, error, again, leave, setTimer, setMatch, onFullR
   const celebrate = inMatch ? matchWinner === view.seat : place === 1;
   const message =
     place === view.finishOrder.length ? "last" : place === 1 && inMatch ? "game" : place;
+  const next = view.players.filter((p) => !p.left);
+  /** Someone left, or a bot was added. */
+  const othersNext = next.length !== view.finishOrder.length || next.length < view.players.length;
   const ranking = [...view.players].sort((a, b) => b.score - a.score);
   return (
     <main className="screen results">
@@ -71,11 +87,13 @@ export function Results({ view, error, again, leave, setTimer, setMatch, onFullR
               {seat === view.seat && <Badge>{t("badge.you")}</Badge>}
               {player.bot && <BotBadge difficulty={player.difficulty} />}
               {player.left && <Badge tone="warn">{t("badge.left")}</Badge>}
-              <span className="cards-left">
-                {t(player.cardCount === 1 ? "results.cardsLeftOne" : "results.cardsLeftMany", {
-                  count: player.cardCount,
-                })}
-              </span>
+              {!player.left && (
+                <span className="cards-left">
+                  {t(player.cardCount === 1 ? "results.cardsLeftOne" : "results.cardsLeftMany", {
+                    count: player.cardCount,
+                  })}
+                </span>
+              )}
             </li>
           );
         })}
@@ -115,10 +133,24 @@ export function Results({ view, error, again, leave, setTimer, setMatch, onFullR
       <TimerSetting view={view} setTimer={setTimer} />
 
       <div className="actions">
+        {othersNext && (
+          <p className="hint">
+            {t("results.nextGame", { names: next.map((p) => p.name).join(", ") })}
+          </p>
+        )}
         {isHost ? (
-          <button type="button" className="btn btn-primary" onClick={again}>
-            {t(matchOver ? "match.new" : "results.playAgain")}
-          </button>
+          <>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={next.length < 2}
+              onClick={again}
+            >
+              {t(matchOver ? "match.new" : "results.playAgain")}
+            </button>
+            {next.length < 2 && <p className="hint">{t("results.needBot")}</p>}
+            {next.length < MAX_PLAYERS && <AddBot addBot={addBot} />}
+          </>
         ) : (
           <p className="hint">{t(matchOver ? "match.waitHost" : "results.waitHost")}</p>
         )}

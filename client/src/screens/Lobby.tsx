@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { AddBot } from "../components/AddBot";
 import { Badge, BotBadge, ErrorLine } from "../components/Common";
-import { Dialog } from "../components/Dialog";
 import { leaveCase, useLeaveDialog } from "../components/Leave";
 import { MatchSetting } from "../components/MatchSetting";
 import { QuickRules } from "../components/QuickRules";
@@ -11,7 +11,6 @@ import { useI18n } from "../i18nContext";
 import type { Difficulty, MatchTarget, StateView, TurnSeconds } from "../protocol";
 
 const MAX_PLAYERS = 4;
-const LEVELS: Difficulty[] = ["easy", "medium", "hard"];
 
 interface Props {
   view: StateView;
@@ -40,8 +39,6 @@ export function Lobby({
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const leaving = useLeaveDialog(leaveCase(view), leave);
   const [rulesOpener, setRulesOpener] = useState<HTMLElement | null>(null);
-  const [botMenu, setBotMenu] = useState(false);
-  const addBotButton = useRef<HTMLButtonElement>(null);
   const isHost = view.host === view.seat;
   const full = view.players.length >= MAX_PLAYERS;
   const enough = view.players.length >= 2;
@@ -124,16 +121,7 @@ export function Lobby({
             <button type="button" className="btn btn-primary" disabled={!enough} onClick={start}>
               {t("lobby.start")}
             </button>
-            <button
-              ref={addBotButton}
-              type="button"
-              className="btn"
-              disabled={full}
-              aria-haspopup="dialog"
-              onClick={() => setBotMenu(true)}
-            >
-              {t("lobby.addBot")}
-            </button>
+            <AddBot disabled={full} addBot={addBot} />
             {!enough && <p className="hint">{t("lobby.needTwo")}</p>}
           </>
         ) : (
@@ -151,33 +139,6 @@ export function Lobby({
           onClose={() => setRulesOpener(null)}
           onFullRules={onFullRules}
         />
-      )}
-      {botMenu && addBotButton.current && (
-        <Dialog
-          title={t("lobby.addBot")}
-          returnTo={addBotButton.current}
-          onClose={() => setBotMenu(false)}
-        >
-          <div className="bot-levels">
-            {LEVELS.map((level, i) => (
-              <button
-                key={level}
-                type="button"
-                className="btn"
-                data-autofocus={i === 0 || undefined}
-                onClick={() => {
-                  setBotMenu(false);
-                  addBot(level);
-                }}
-              >
-                {t(`bot.${level}`)}
-              </button>
-            ))}
-            <button type="button" className="btn btn-quiet" onClick={() => setBotMenu(false)}>
-              {t("lobby.cancel")}
-            </button>
-          </div>
-        </Dialog>
       )}
     </main>
   );

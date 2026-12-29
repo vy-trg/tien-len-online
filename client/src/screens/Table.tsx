@@ -385,7 +385,9 @@ function Opponent({
         <MatchPoints view={view} seat={player.seat} />
       </span>
       <span className="opponent-count">
-        {low ? (
+        {player.left ? (
+          t("badge.left")
+        ) : low ? (
           <>
             <svg className="low-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 2 1 22h22ZM11 9h2v6h-2Zm0 8h2v2h-2Z" />
