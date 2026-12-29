@@ -45,6 +45,8 @@ export interface ClientState {
   clockFrom: number | null;
   /** The newest automatic play, for a moment. */
   auto: { seat: number; cards: Card[] | null } | null;
+  /** The newest player who left during the game, for a moment; `bot` plays on, if anyone has to. */
+  left: { name: string; bot: string | null } | null;
   session: Session | null;
   /** The reason the last action failed, until the next action. */
   error: string | null;
@@ -57,7 +59,7 @@ const SESSION_KEY = "tienlen.session";
 /** Set while this tab shows a running game, so a page reload can be told from a fresh visit. */
 const IN_GAME_KEY = "tienlen.inGame";
 const RECONNECTED_MS = 3000;
-const AUTO_NEWS_MS = 5000;
+const NEWS_MS = 5000;
 const ACK_TIMEOUT_MS = 5000;
 const RETRY_MS = 2000;
 /** How long Create and Join wait for the server. A sleeping free host needs about a minute. */
@@ -90,6 +92,7 @@ export function createStore(socket: NetSocket) {
     view: null,
     clockFrom: null,
     auto: null,
+    left: null,
     session: loadSession(),
     error: null,
     notice: null,
@@ -99,7 +102,7 @@ export function createStore(socket: NetSocket) {
   let reconnectedTimer: ReturnType<typeof setTimeout> | undefined;
   let rejoinTimer: ReturnType<typeof setTimeout> | undefined;
   let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
-  let autoTimer: ReturnType<typeof setTimeout> | undefined;
+  let newsTimer: ReturnType<typeof setTimeout> | undefined;
   let syncTimer: ReturnType<typeof setTimeout> | undefined;
   /** The tab was hidden, and the server has not answered a sync since. */
   let outOfDate = false;
@@ -345,11 +348,17 @@ export function createStore(socket: NetSocket) {
       error: samePhase && !resumed ? state.error : null,
     });
   });
-  socket.on("turn:auto", (auto: NonNullable<ClientState["auto"]>) => {
-    set({ auto });
-    clearTimeout(autoTimer);
-    autoTimer = setTimeout(() => set({ auto: null }), AUTO_NEWS_MS);
-  });
+  function showNews(news: Pick<ClientState, "auto" | "left">) {
+    set(news);
+    clearTimeout(newsTimer);
+    newsTimer = setTimeout(() => set({ auto: null, left: null }), NEWS_MS);
+  }
+  socket.on("turn:auto", (auto: NonNullable<ClientState["auto"]>) =>
+    showNews({ auto, left: null }),
+  );
+  socket.on("player:left", (left: NonNullable<ClientState["left"]>) =>
+    showNews({ auto: null, left }),
+  );
 
   document.addEventListener("visibilitychange", onVisibilityChange);
   onVisibilityChange(); // the page may have been opened in a background tab

@@ -92,7 +92,12 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
     }
     return view.phase === "playing" && view.hand.length > 0 ? null : autoText(t, auto.cards);
   }
-  const autoNews = autoPlayNews();
+  const { left } = state;
+  const news = left
+    ? left.bot
+      ? t("left.botPlays", { name: left.name, bot: left.bot })
+      : t("left.botNext", { name: left.name })
+    : autoPlayNews();
 
   let screen;
   if (offlinePage) {
@@ -151,6 +156,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
         pass={store.pass}
         pause={store.pause}
         resume={store.resume}
+        leave={store.leave}
         clockFrom={state.clockFrom}
       />
     );
@@ -178,7 +184,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
         onReconnect={store.reconnect}
       />
       <ReconnectedToast visible={state.reconnected && state.connected} />
-      {autoNews && !state.reconnected && <Toast>{autoNews}</Toast>}
+      {news && !state.reconnected && <Toast>{news}</Toast>}
       {screen}
     </>
   );

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { CardBack, TableCard } from "../components/Cards";
 import { Badge, BotBadge, ErrorLine } from "../components/Common";
 import { Hand } from "../components/Hand";
-import { useLeaveDialog } from "../components/Leave";
+import { leaveCase, useLeaveDialog } from "../components/Leave";
 import { MatchPoints } from "../components/MatchPoints";
 import { QuickRules } from "../components/QuickRules";
 import { TopBar } from "../components/TopBar";
@@ -37,6 +37,8 @@ interface Props {
   pass(): void;
   pause?(): void;
   resume?(): void;
+  /** Leaves the room for good. Practice games have their own way out. */
+  leave?(): void;
   /** When `view` arrived, or null while it may be out of date; then no countdown is shown. */
   clockFrom?: number | null;
   /** Practice games only: Home asks, then leaves, and a Hint button shows one legal play. */
@@ -79,11 +81,16 @@ export function Table({
   pass,
   pause,
   resume,
+  leave,
   clockFrom = null,
   practice,
 }: Props) {
   const { t } = useI18n();
-  const leaving = useLeaveDialog(practice ? "practice" : "playing", practice?.onHome);
+  const leaving = useLeaveDialog(
+    practice ? "practice" : leaveCase(view),
+    () => (practice ? practice.onHome() : leave?.()),
+    practice ? "leave.stay" : "leave.keepPlaying",
+  );
   const [rulesOpener, setRulesOpener] = useState<HTMLElement | null>(null);
   const news = useOneCardNews(view, rulesOpener !== null);
   const warning = useTimeWarning(view, clockFrom, rulesOpener !== null);
