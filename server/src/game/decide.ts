@@ -4,6 +4,7 @@ import {
   fullDeck,
   isGameOver,
   laterGameLeader,
+  leaveGame,
   startFirstGame,
   type Card,
 } from "@tien-len/rules";
@@ -11,6 +12,7 @@ import type { ErrorCode } from "../errors";
 import { deal } from "./deal";
 import {
   MAX_PLAYERS,
+  staying,
   type Difficulty,
   type GameEvent,
   type RoomState,
@@ -32,8 +34,8 @@ export function decideJoin(state: RoomState, name: string, tokenHash: string): D
 
 export function decideAddBot(state: RoomState, seat: number, difficulty: Difficulty): Decision {
   if (seat !== state.host) return no("NOT_HOST");
-  if (state.phase !== "lobby") return no("GAME_ALREADY_STARTED");
-  if (state.players.length >= MAX_PLAYERS) return no("ROOM_FULL");
+  if (state.phase === "playing") return no("GAME_ALREADY_STARTED");
+  if (staying(state.players).length >= MAX_PLAYERS) return no("ROOM_FULL");
   const bots = state.players.filter((p) => p.bot).length;
   return {
     ok: true,
@@ -68,17 +70,10 @@ export function decideSetMatch(
   return { ok: true, events: [{ type: "MatchSet", payload: { target } }] };
 }
 
-/** The bot that takes the seat of a player who left; `bots` is how many the room has already. */
-const replacementBot = (seat: number, bots: number): GameEvent => ({
-  type: "PlayerJoined",
-  payload: { seat, name: `Bot ${bots + 1}`, bot: true, difficulty: "medium" },
-});
-
 /**
  * In the lobby the seat is freed and later seats shift down. After that the seat is only marked
  * left; if it was the host's, the lowest-numbered connected human takes over (or, if nobody is
- * connected, the lowest-numbered human still in the room). During a game a bot takes over a seat
- * that still has cards.
+ * connected, the lowest-numbered human still in the room). During a game this can end it.
  */
 export function decideLeave(
   state: RoomState,
@@ -96,8 +91,9 @@ export function decideLeave(
       : undefined;
   const payload = host === undefined ? { seat, phase } : { seat, phase, host };
   const events: GameEvent[] = [{ type: "PlayerLeft", payload }];
-  if (phase === "playing" && !state.game?.finished.includes(seat)) {
-    events.push(replacementBot(seat, state.players.filter((p) => p.bot).length));
+  const after = phase === "playing" && state.game && leaveGame(state.game, seat);
+  if (after && isGameOver(after)) {
+    events.push({ type: "GameFinished", payload: { finishOrder: [...after.finished] } });
   }
   return { ok: true, events };
 }
@@ -120,8 +116,8 @@ export function decideStart(
 }
 
 /**
- * "Play again": every seat whose player left gets a new medium bot first, then the previous winner leads
- * (even if that seat is now a bot) and there is no required card.
+ * "Play again" for everyone who is still in the room: the best of them in the last game leads, and
+ * there is no required card. A bot added since then has no place, so it never leads.
  */
 export function decideRestart(
   state: RoomState,
@@ -130,15 +126,15 @@ export function decideRestart(
 ): Decision {
   if (seat !== state.host) return no("NOT_HOST");
   if (state.phase !== "finished" || !state.game) return no("GAME_NOT_FINISHED");
-  const bots = state.players.filter((p) => p.bot).length;
-  const newBots = state.players
-    .filter((p) => p.left)
-    .map((p, i) => replacementBot(p.seat, bots + i));
-  const { hands } = deal(shuffle(fullDeck(), rand), state.players.length);
-  const leader = laterGameLeader(state.game.finished);
+  const seats = staying(state.players).map((p) => p.seat);
+  if (seats.length < 2) return no("NOT_ENOUGH_PLAYERS");
+  const { hands } = deal(shuffle(fullDeck(), rand), seats.length);
+  const best = laterGameLeader(state.game.finished.filter((s) => seats.includes(s)));
+  const payload = { hands, leader: seats.indexOf(best), requiredCard: null };
+  const someoneLeft = seats.length < state.players.length;
   return {
     ok: true,
-    events: [...newBots, { type: "GameStarted", payload: { hands, leader, requiredCard: null } }],
+    events: [{ type: "GameStarted", payload: someoneLeft ? { ...payload, seats } : payload }],
   };
 }
 

@@ -11,6 +11,22 @@ const recorded = JSON.parse(
   readFileSync(new URL("./fixtures/logs-before-five-pairs-chop.json", import.meta.url), "utf8"),
 ) as { events: GameEvent[]; state: RoomState }[];
 
+// Recorded with the code before people could leave during a game. Do not regenerate.
+const takeovers = JSON.parse(
+  readFileSync(new URL("./fixtures/logs-with-bot-takeover.json", import.meta.url), "utf8"),
+) as { events: GameEvent[]; state: RoomState }[];
+
+describe("event logs in which a bot took the seat of a player who left between games", () => {
+  it("replay to the state they had then", () => {
+    expect(takeovers.map(({ state }) => state.players.length)).toEqual([3, 4, 2]);
+    for (const { events, state } of takeovers) {
+      const left = events.findIndex((e) => e.type === "PlayerLeft");
+      expect(events[left + 1]).toMatchObject({ type: "PlayerJoined", payload: { bot: true } });
+      expect(replay(events)).toEqual(state);
+    }
+  });
+});
+
 describe("event logs and the five-pair chop", () => {
   it("replays logs written before the rule to the state they had then", () => {
     expect(recorded).toHaveLength(2);

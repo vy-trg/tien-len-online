@@ -177,18 +177,21 @@ describe("room:leave", () => {
     expect(last(p1).players.map((p) => p.bot)).toEqual([false, true]);
   });
 
-  it("during a game: a bot plays on, also after a restart from Postgres", async () => {
-    const [host, guest] = (await h.lobbyOf(2)) as [Client, Client];
+  it("during a game: the others play on, also after a restart from Postgres", async () => {
+    const [host, guest, third] = (await h.lobbyOf(3)) as [Client, Client, Client];
     await emit(host.socket, "game:start");
     expect((await emit(guest.socket, "room:leave")).ok).toBe(true);
-    await waitFor(() => last(host).players[1]?.bot === true, "bot");
+    await waitFor(() => last(host).players[1]?.left === true, "left");
     await expectReplayMatchesLive(host.code);
     await h.restart();
     const back = await h.rejoin(host.code, host.seatToken);
-    expect(back.res.ok).toBe(true);
+    const back3 = await h.rejoin(third.code, third.seatToken);
+    expect([back.res.ok, back3.res.ok]).toEqual([true, true]);
     expect((await h.rejoin(guest.code, guest.seatToken)).res.code).toBe("INVALID_TOKEN");
-    playOn(back);
+    playOn(back, back3);
     await waitFor(() => last(back)?.phase === "finished", "game finished", 20000);
+    expect(last(back).finishOrder[2]).toBe(1);
+    await expectReplayMatchesLive(host.code);
   }, 30000);
 });
 
@@ -202,7 +205,7 @@ async function finishedRoom(n: number) {
 }
 
 describe("room:leave on the Results screen", () => {
-  it("host leaves and the next human can start again; seat numbers stay", async () => {
+  it("host leaves and the next human can start again, with new seat numbers", async () => {
     const [host, p1, p2] = (await finishedRoom(3)) as [Client, Client, Client];
     expect((await emit(host.socket, "room:leave")).ok).toBe(true);
     await waitFor(() => last(p1).host === 1 && last(p2).host === 1, "host moves");
@@ -213,32 +216,10 @@ describe("room:leave on the Results screen", () => {
     expect(await emit(p2.socket, "game:again")).toMatchObject({ ok: false, code: "NOT_HOST" });
     expect((await emit(p1.socket, "game:again")).ok).toBe(true);
     await waitFor(() => last(p2).phase === "playing", "next game");
-    expect(last(p2).players.map((p) => [p.name, p.bot, p.left])).toEqual([
-      ["Bot 1", true, false],
-      ["P1", false, false],
-      ["P2", false, false],
-    ]);
+    expect(names(p2)).toEqual(["P1", "P2"]);
+    expect([last(p1).seat, last(p2).seat, last(p2).host]).toEqual([0, 1, 0]);
     expect(last(p1).hand).toHaveLength(13);
     expect(last(p1).finishOrder).toEqual([]);
-    await expectReplayMatchesLive(host.code);
-  }, 40000);
-
-  it("a left seat becomes a bot, and the previous winner still leads even if that seat left", async () => {
-    const clients = (await finishedRoom(3)) as [Client, Client, Client];
-    const winner = last(clients[0]).finishOrder[0] as number;
-    const leaver = clients.find((c) => c.seat === winner)!;
-    await emit(leaver.socket, "room:leave");
-    const stayers = clients.filter((c) => c !== leaver);
-    await waitFor(() => stayers.every((c) => last(c).players[winner]?.left === true), "left");
-    const host = stayers.find((c) => c.seat === last(stayers[0]!).host)!;
-    expect((await emit(host.socket, "game:again")).ok).toBe(true);
-    await waitFor(() => last(host).phase === "playing", "next game");
-    expect(last(host).players[winner]).toMatchObject({ bot: true, left: false });
-
-    const room = h.app.rooms.get(host.code)!;
-    const started = (await h.store.load(room.gameId)).filter((e) => e.type === "GameStarted");
-    const next = started.at(-1);
-    expect(next?.type === "GameStarted" && next.payload.leader).toBe(winner);
     await expectReplayMatchesLive(host.code);
   }, 40000);
 
@@ -261,9 +242,11 @@ describe("room:leave on the Results screen", () => {
     expect(h.app.rooms.get(host.code)).toBeUndefined();
   }, 30000);
 
-  it("a human who is the only one left can still play again against bots", async () => {
+  it("a human who is the only one left can add a bot and play again", async () => {
     const [host, p1] = (await finishedRoom(2)) as [Client, Client];
     await emit(p1.socket, "room:leave");
+    expect(await emit(host.socket, "game:again")).toMatchObject({ code: "NOT_ENOUGH_PLAYERS" });
+    expect((await emit(host.socket, "room:addBot", { difficulty: "easy" })).ok).toBe(true);
     expect((await emit(host.socket, "game:again")).ok).toBe(true);
     await waitFor(() => last(host).phase === "playing", "next game");
     expect(last(host).players[1]).toMatchObject({ bot: true });
@@ -271,7 +254,7 @@ describe("room:leave on the Results screen", () => {
 });
 
 describe("room:addBot", () => {
-  it("fills the next empty seat with a token-less bot, host only, lobby only", async () => {
+  it("fills the next empty seat with a token-less bot, host only, never during a game", async () => {
     const [host, guest] = (await h.lobbyOf(2)) as [Client, Client];
     expect(await emit(guest.socket, "room:addBot", { difficulty: "easy" })).toMatchObject({
       ok: false,

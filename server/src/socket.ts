@@ -20,14 +20,13 @@ import {
   type Decision,
 } from "./game/decide";
 import {
-  applyEvent,
+  applyEvents,
   DEFAULT_TURN_SECONDS,
   replay,
+  replayProgress,
   seatsAfterLeave,
   TURN_SECONDS,
-  turnStart,
   type GameEvent,
-  type Player,
   type RoomState,
 } from "./game/events";
 import { generateRoomCode } from "./game/roomCode";
@@ -284,7 +283,13 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
   function scheduleBot(room: Room, delayMs?: number): void {
     const game = room.state.game;
     if (!isServed(room) || room.pause) return;
-    if (room.botTimer || room.state.phase !== "playing" || !game) return;
+    if (room.state.phase !== "playing" || !game) {
+      // Someone leaving can end the game while a bot is "thinking".
+      clearTimeout(room.botTimer);
+      room.botTimer = undefined;
+      return;
+    }
+    if (room.botTimer) return;
     if (isGameOver(game)) return;
     const seat = game.whoseTurn;
     if (!room.state.players[seat]?.bot) return;
@@ -324,9 +329,8 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
     const events = await store.load(room.gameId);
     const before = room.state.players;
     const seated = [...room.sockets];
-    room.state = replay(events);
+    Object.assign(room, replayProgress(events));
     room.nextSeq = events.length;
-    room.turn = turnStart(events) ?? events.length;
     room.stopTimers();
 
     // Seat numbers may have changed, so find each player again by their token.
@@ -350,6 +354,18 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
     await broadcast(room);
   }
 
+  /** Seats were renumbered. The connection of a seat that is not in `newSeat` is forgotten. */
+  function moveSockets(room: Room, newSeat: ReadonlyMap<number, number>): void {
+    const before = [...room.sockets];
+    room.sockets.clear();
+    for (const [old, socket] of before) {
+      const seat = newSeat.get(old);
+      if (seat === undefined) continue;
+      (socket.data as SocketData).seat = seat;
+      room.sockets.set(seat, socket);
+    }
+  }
+
   /**
    * Writes the events to Postgres first, then updates memory. On a conflict the log has events
    * this instance does not know: reloads the room and returns false.
@@ -360,11 +376,15 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       await reload(room);
       return false;
     }
-    room.state = events.reduce(applyEvent, room.state);
-    room.turn = turnStart(events, room.nextSeq) ?? room.turn;
+    Object.assign(room, applyEvents(room, events, room.nextSeq));
     room.nextSeq = result.nextSeq;
     room.lastActivity = now();
-    if (events.some((e) => e.type === "GameStarted")) room.pausesUsed.clear();
+    for (const event of events) {
+      if (event.type !== "GameStarted") continue;
+      room.pausesUsed.clear();
+      const { seats } = event.payload;
+      if (seats) moveSockets(room, new Map(seats.map((old, seat) => [old, seat])));
+    }
     syncTimers(room);
     return true;
   }
@@ -517,16 +537,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
         const before = room.state.players;
         if (!(await commit(room, decision.events))) return fail(ack, "CONFLICT");
         if (phase === "lobby") {
-          // Seats were renumbered: move every remaining socket to its new seat number.
-          const newSeat = seatsAfterLeave(before, seat);
-          const moved = [...room.sockets].flatMap(([old, s]) =>
-            old === seat ? [] : [[newSeat.get(old) as number, s] as const],
-          );
-          room.sockets.clear();
-          for (const [n, s] of moved) {
-            (s.data as SocketData).seat = n;
-            room.sockets.set(n, s);
-          }
+          moveSockets(room, seatsAfterLeave(before, seat));
         } else {
           room.sockets.delete(seat);
         }
@@ -539,12 +550,12 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
           rooms.remove(room.code);
           return;
         }
-        if (room.pause?.seat === seat) setPause(room, undefined);
+        const pauseEnds = room.pause?.seat === seat || room.state.phase !== "playing";
+        if (room.pause && pauseEnds) setPause(room, undefined);
         else syncTimers(room); // the clock stops if nobody is connected any more
         await broadcast(room);
         if (phase !== "playing") return;
-        const { name, bot } = room.state.players[seat] as Player;
-        const news = { name: before[seat]?.name, bot: bot ? name : null };
+        const news = { name: before[seat]?.name };
         for (const other of room.sockets.values()) other.emit("player:left", news);
       });
     });

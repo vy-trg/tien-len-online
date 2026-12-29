@@ -97,10 +97,9 @@ describe("PlayerLeft", () => {
     expect(() => applyEvent(started, left(1))).toThrow();
     const leftMidGame: GameEvent = { type: "PlayerLeft", payload: { seat: 1, phase: "playing" } };
     expect(() => applyEvent(lobby, leftMidGame)).toThrow();
-    expect(() => applyEvent(started, leveledBot(1, 1, "medium"))).toThrow();
     const after = applyEvent(started, leftMidGame);
     expect(() => applyEvent(after, leftMidGame)).toThrow();
-    expect(() => applyEvent(after, human(1))).toThrow();
+    expect(() => applyEvent(after, leveledBot(1, 1, "medium"))).toThrow();
   });
 });
 
@@ -118,12 +117,12 @@ describe("decideLeave", () => {
     expect(decideLeave(lobby, 1)).toEqual({ ok: true, events: [left(1)] });
   });
 
-  it("during a game a medium bot takes the seat, and the host role moves", () => {
+  it("during a game the host role moves, and the game ends if one player is left", () => {
     expect(decideLeave(startedState(), 0)).toEqual({
       ok: true,
       events: [
         { type: "PlayerLeft", payload: { seat: 0, phase: "playing", host: 1 } },
-        leveledBot(0, 1, "medium"),
+        { type: "GameFinished", payload: { finishOrder: [1, 0] } },
       ],
     });
   });
@@ -331,33 +330,49 @@ describe("leaving on the Results screen", () => {
     expect(decideRestart(g.live, 1, seededRandomInt(8)).ok).toBe(true);
   });
 
-  it("play again puts a new bot in every left seat before the new game, led by the previous winner", () => {
+  it("play again is for those who stayed, led by the best of them, with new seat numbers", () => {
     const g = finishedGame(4);
-    const winner = g.live.game?.finished[0] as number;
-    const other = [0, 1, 2, 3].find((s) => s !== winner && s !== 0) as number;
-    g.run(decideLeave(g.live, winner, new Set([0, 1, 2, 3])));
-    g.run(decideLeave(g.live, other, new Set([0, 1, 2, 3])));
-    const host = g.live.host;
-    const d = decideRestart(g.live, host, seededRandomInt(9));
+    const [first, second] = g.live.game!.finished as [number, number];
+    g.run(decideLeave(g.live, first, new Set([0, 1, 2, 3])));
+    const stay = [0, 1, 2, 3].filter((s) => s !== first);
+    const before = g.live;
+    const d = decideRestart(g.live, g.live.host, seededRandomInt(9));
     if (!d.ok) throw new Error(d.code);
-    expect(d.events.map((e) => e.type)).toEqual(["PlayerJoined", "PlayerJoined", "GameStarted"]);
+    expect(d.events).toMatchObject([
+      { type: "GameStarted", payload: { seats: stay, leader: stay.indexOf(second) } },
+    ]);
     g.run(d);
+    expect(g.live.players).toEqual(stay.map((old, seat) => ({ ...before.players[old], seat })));
+    expect(g.live.game?.hands).toHaveLength(3);
+    expect(g.live.stats).toHaveLength(3);
+    expect(g.live.host).toBe(stay.indexOf(before.host));
+    expect(replay(g.events)).toEqual(g.live);
+  });
 
-    const s = g.live;
-    expect(s.phase).toBe("playing");
-    expect(s.players.map((p) => p.seat)).toEqual([0, 1, 2, 3]);
-    for (const seat of [winner, other]) {
-      expect(s.players[seat]).toMatchObject({
-        bot: true,
-        difficulty: "medium",
-        left: false,
-        tokenHash: null,
-      });
-    }
-    expect(new Set(s.players.filter((p) => p.bot).map((p) => p.name)).size).toBe(2);
-    expect(s.game?.whoseTurn).toBe(winner);
-    expect(s.game?.requiredCard).toBeNull();
-    expect(replay(g.events)).toEqual(s);
+  it("the host can add bots after a game, up to four players; a new one never leads", () => {
+    const g = finishedGame(3);
+    const [first] = g.live.game!.finished as [number];
+    g.run(decideLeave(g.live, first, new Set([0, 1, 2])));
+    const { host } = g.live;
+    const other = [0, 1, 2].find((s) => s !== host && s !== first)!;
+    expect(decideAddBot(g.live, other, "easy")).toEqual({ ok: false, code: "NOT_HOST" });
+    g.run(decideAddBot(g.live, host, "hard"));
+    g.run(decideAddBot(g.live, host, "easy"));
+    expect(names(g.live)).toEqual(["P0", "P1", "P2", "Bot 1", "Bot 2"]);
+    expect(decideAddBot(g.live, host, "easy")).toEqual({ ok: false, code: "ROOM_FULL" });
+    g.run(decideRestart(g.live, host, seededRandomInt(9)));
+    expect(g.live.players.slice(2)).toMatchObject([
+      { seat: 2, name: "Bot 1", difficulty: "hard", score: 0 },
+      { seat: 3, name: "Bot 2", difficulty: "easy", score: 0 },
+    ]);
+    expect(g.live.game!.whoseTurn).toBeLessThan(2);
+    expect(replay(g.events)).toEqual(g.live);
+  });
+
+  it("play again needs two players", () => {
+    const g = finishedGame(2);
+    g.run(decideLeave(g.live, 1, new Set([0])));
+    expect(decideRestart(g.live, 0)).toEqual({ ok: false, code: "NOT_ENOUGH_PLAYERS" });
   });
 
   it("play again with nobody having left adds no bots", () => {

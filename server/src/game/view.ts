@@ -5,11 +5,12 @@ import type { Match } from "./match";
 export interface PlayerView {
   seat: number;
   name: string;
+  /** Always 0 for a player who left: how many cards they had is nobody's business. */
   cardCount: number;
   bot: boolean;
   /** Null for humans. */
   difficulty: Difficulty | null;
-  /** Left with no cards to play; a bot takes the seat when the next game starts. */
+  /** Left during or after the game; not part of the next one. */
   left: boolean;
   /** Points over the finished games outside a match. */
   score: number;
@@ -70,7 +71,7 @@ export function viewFor(
     players: state.players.map((p) => ({
       seat: p.seat,
       name: p.name,
-      cardCount: game?.hands[p.seat]?.length ?? 0,
+      cardCount: p.left ? 0 : (game?.hands[p.seat]?.length ?? 0),
       bot: p.bot,
       difficulty: p.difficulty,
       left: p.left,

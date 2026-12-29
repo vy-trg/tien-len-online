@@ -49,6 +49,7 @@ describe("toBotView", () => {
               "cardCounts",
               "finished",
               "hand",
+              "left",
               "levels",
               "passed",
               "played",
@@ -69,6 +70,17 @@ describe("toBotView", () => {
         room = d.events.reduce(applyEvent, room);
       }
     }
+  });
+
+  it("knows who left, but not how many cards they had", () => {
+    const room = startedRoom(1);
+    const viewer = [1, 2, 3].find((s) => s !== room.game!.whoseTurn)!;
+    const view = toBotView(
+      applyEvent(room, { type: "PlayerLeft", payload: { seat: 0, phase: "playing" } }),
+      viewer,
+    );
+    expect(view.left).toEqual([0]);
+    expect(view.cardCounts).toEqual([0, 13, 13, 13]);
   });
 
   it("knows the public level of every bot, and only that a human is a human", () => {

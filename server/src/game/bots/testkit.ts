@@ -39,6 +39,7 @@ export function viewWith(
       : null,
     passed: [],
     finished: [],
+    left: [],
     cardCounts: [mine.length, ...(opts.counts ?? [10, 10, 10])],
     played: opts.played ?? [],
     requiredCard: opts.requiredCard ?? null,
