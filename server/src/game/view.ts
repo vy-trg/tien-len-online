@@ -1,5 +1,6 @@
 import type { Card } from "@tien-len/rules";
 import type { AutoMove, Difficulty, GameStats, RoomState, TurnSeconds } from "./events";
+import type { Match } from "./match";
 
 export interface PlayerView {
   seat: number;
@@ -10,7 +11,7 @@ export interface PlayerView {
   difficulty: Difficulty | null;
   /** Left on the Results screen; a bot takes the seat when the next game starts. */
   left: boolean;
-  /** Points over every finished game in this room. */
+  /** Points over the finished games outside a match. */
   score: number;
 }
 
@@ -48,6 +49,8 @@ export interface StateView extends LiveView {
   turnSeconds: TurnSeconds | null;
   /** What the server did when the viewer's time ran out, until the viewer moves again. */
   myAuto: AutoMove | null;
+  /** The match to 10 points; null when the room has no limit. */
+  match: Match | null;
 }
 
 export function viewFor(
@@ -85,6 +88,7 @@ export function viewFor(
     myStats: state.stats[seat] ?? null,
     turnSeconds: state.turnSeconds ?? null,
     myAuto: state.autoMoves?.[seat] ?? null,
+    match: state.match ?? null,
     ...live,
   };
 }

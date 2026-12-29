@@ -16,6 +16,7 @@ import {
   type RoomState,
   type TurnSeconds,
 } from "./events";
+import type { MatchTarget } from "./match";
 import { cryptoRandomInt, shuffle, type RandomInt } from "./shuffle";
 
 export type Decision = { ok: true; events: GameEvent[] } | { ok: false; code: ErrorCode };
@@ -54,6 +55,17 @@ export function decideSetTimer(
   if (state.phase === "playing") return no("GAME_ALREADY_STARTED");
   if (seconds === (state.turnSeconds ?? null)) return { ok: true, events: [] };
   return { ok: true, events: [{ type: "TimerSet", payload: { seconds } }] };
+}
+
+export function decideSetMatch(
+  state: RoomState,
+  seat: number,
+  target: MatchTarget | null,
+): Decision {
+  if (seat !== state.host) return no("NOT_HOST");
+  if (state.phase === "playing") return no("GAME_ALREADY_STARTED");
+  if (target === (state.match?.target ?? null)) return { ok: true, events: [] };
+  return { ok: true, events: [{ type: "MatchSet", payload: { target } }] };
 }
 
 /**

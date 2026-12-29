@@ -8,6 +8,14 @@ import {
   type Card,
   type GameState,
 } from "@tien-len/rules";
+import {
+  finishMatchGame,
+  newMatch,
+  resetSeat,
+  startMatchGame,
+  type Match,
+  type MatchTarget,
+} from "./match";
 
 export type Difficulty = "easy" | "medium" | "hard";
 
@@ -21,6 +29,11 @@ export type GameEvent =
   | { type: "GameCreated"; payload: { turnSeconds?: TurnSeconds } }
   /** The host's choice, between games only; null turns the timer off. */
   | { type: "TimerSet"; payload: { seconds: TurnSeconds | null } }
+  /**
+   * The host's choice, between games only; null means no limit, as in logs without this event.
+   * Either value drops the points of a match that was on.
+   */
+  | { type: "MatchSet"; payload: { target: MatchTarget | null } }
   | {
       type: "PlayerJoined";
       /**
@@ -70,7 +83,7 @@ export interface Player {
   readonly difficulty: Difficulty | null;
   /** Left on the Results screen; the seat keeps its number until a bot takes it. */
   readonly left: boolean;
-  /** Points over every finished game in this room; a bot that takes a seat starts at 0. */
+  /** Points over the finished games outside a match; a bot that takes a seat starts at 0. */
   readonly score: number;
 }
 
@@ -106,11 +119,13 @@ export interface RoomState {
   readonly turnSeconds?: TurnSeconds | null;
   /** By seat, kept until that player moves again. */
   readonly autoMoves?: Readonly<Record<number, AutoMove>>;
+  /** Missing when the room has no limit. */
+  readonly match?: Match;
 }
 
 export const MAX_PLAYERS = 4;
 
-/** Points by finishing place, for each number of players. Every row adds up to 0. */
+/** Room scoreboard: points by finishing place, for each number of players. Every row adds up to 0. */
 const POINTS: Record<number, readonly number[]> = {
   2: [3, -3],
   3: [3, 0, -3],
@@ -126,6 +141,7 @@ const newGame = (state: RoomState, game: GameState): RoomState => ({
   tableIsChop: false,
   played: [],
   autoMoves: undefined,
+  ...(state.match && { match: startMatchGame(state.match, state.players.length) }),
 });
 
 /**
@@ -174,6 +190,11 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
       if (state.phase === "playing") fail(event, "a game is in progress");
       return { ...state, turnSeconds: event.payload.seconds };
     }
+    case "MatchSet": {
+      if (state.phase === "playing") fail(event, "a game is in progress");
+      const { target } = event.payload;
+      return { ...state, match: target === null ? undefined : newMatch(target) };
+    }
     case "PlayerJoined": {
       const { seat, name, tokenHash, bot = false } = event.payload;
       const difficulty = bot ? (event.payload.difficulty ?? "easy") : null;
@@ -185,7 +206,7 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
             ? { seat, name, tokenHash: null, bot: true, difficulty, left: false, score: 0 }
             : p,
         );
-        return { ...state, players };
+        return { ...state, players, match: state.match && resetSeat(state.match, seat) };
       }
       if (state.phase !== "lobby") fail(event, "game already started");
       if (seat !== state.players.length || seat >= MAX_PLAYERS) fail(event, "bad seat");
@@ -281,6 +302,9 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
         fail(event, "game is not over");
       }
       const { finished } = state.game;
+      if (state.match) {
+        return { ...state, phase: "finished", match: finishMatchGame(state.match, finished) };
+      }
       const points = POINTS[state.players.length] ?? [];
       const players = state.players.map((p) => ({
         ...p,

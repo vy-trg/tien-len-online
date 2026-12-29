@@ -14,6 +14,7 @@ import {
   decidePass,
   decidePlay,
   decideRestart,
+  decideSetMatch,
   decideSetTimer,
   decideStart,
   type Decision,
@@ -104,6 +105,7 @@ const schemas = {
   "room:addBot": z.strictObject({ difficulty: z.enum(["easy", "medium", "hard"]) }),
   "room:leave": z.object({}).nullish(),
   "room:setTimer": z.strictObject({ seconds: z.literal([...TURN_SECONDS, null]) }),
+  "room:setMatch": z.strictObject({ target: z.literal([10, null]) }),
   "room:sync": z.object({}).nullish(),
   "game:pause": z.object({}).nullish(),
   "game:resume": z.object({}).nullish(),
@@ -543,6 +545,10 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
 
     on("room:setTimer", (p: z.infer<(typeof schemas)["room:setTimer"]>, ack) =>
       act(ack, (room, seat) => decideSetTimer(room.state, seat, p.seconds)),
+    );
+
+    on("room:setMatch", (p: z.infer<(typeof schemas)["room:setMatch"]>, ack) =>
+      act(ack, (room, seat) => decideSetMatch(room.state, seat, p.target)),
     );
 
     /** Runs `job` in the queue of the socket's own room, for what is not in the event log. */
