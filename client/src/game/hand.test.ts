@@ -46,6 +46,7 @@ function view(over: Partial<StateView> = {}): StateView {
     clock: null,
     pause: null,
     myAuto: null,
+    match: null,
     turn: null,
     ...over,
   };

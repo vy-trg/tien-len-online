@@ -2,12 +2,15 @@ import { useState } from "react";
 import { Badge, BotBadge, ErrorLine } from "../components/Common";
 import { Confetti, prefersReducedMotion } from "../components/Confetti";
 import { leaveCase, useLeaveDialog } from "../components/Leave";
+import { MatchTable, MatchWinner } from "../components/MatchResult";
+import { MatchSetting } from "../components/MatchSetting";
 import { QuickRules } from "../components/QuickRules";
+import { signed } from "../components/signed";
 import { TimerSetting } from "../components/TimerSetting";
 import { TopBar } from "../components/TopBar";
 import { useI18n } from "../i18nContext";
 import type { MessageKey } from "../i18n";
-import type { StateView, TurnSeconds } from "../protocol";
+import type { MatchTarget, StateView, TurnSeconds } from "../protocol";
 
 interface Props {
   view: StateView;
@@ -15,33 +18,48 @@ interface Props {
   again(): void;
   leave(): void;
   setTimer(seconds: TurnSeconds | null): void;
+  setMatch(target: MatchTarget | null): void;
   onFullRules?(): void;
 }
 
-const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
-
-export function Results({ view, error, again, leave, setTimer, onFullRules }: Props) {
+export function Results({ view, error, again, leave, setTimer, setMatch, onFullRules }: Props) {
   const { t } = useI18n();
   const [rulesOpener, setRulesOpener] = useState<HTMLElement | null>(null);
   const isHost = view.host === view.seat;
   const leaving = useLeaveDialog(leaveCase(view), leave);
   const place = view.finishOrder.indexOf(view.seat) + 1;
-  const message = place === view.finishOrder.length ? "last" : place;
+  const inMatch = Boolean(view.match?.lastGame);
+  const matchWinner = view.match?.winner ?? null;
+  const matchOver = matchWinner !== null;
+  /** In a match, only winning the whole match is celebrated. */
+  const celebrate = inMatch ? matchWinner === view.seat : place === 1;
+  const message =
+    place === view.finishOrder.length ? "last" : place === 1 && inMatch ? "game" : place;
   const ranking = [...view.players].sort((a, b) => b.score - a.score);
   return (
     <main className="screen results">
-      {place === 1 && <Confetti gameId={view.gameId} />}
+      {celebrate && <Confetti gameId={view.gameId} />}
       <TopBar onHome={leaving.open} onRules={(e) => setRulesOpener(e.currentTarget)} />
       <header>
-        <h1 className="label">{t("results.title")}</h1>
-        <p
-          className="result-message"
-          data-celebrate={(place === 1 && !prefersReducedMotion()) || undefined}
-        >
-          {t(`results.message.${message}` as MessageKey)}
-        </p>
+        <h1 className="label">{t(matchOver ? "match.over" : "results.title")}</h1>
+        {matchOver ? (
+          <>
+            <MatchWinner view={view} celebrate={celebrate && !prefersReducedMotion()} />
+            {place === 1 && !celebrate && <p className="game-won">{t("match.wonLastGame")}</p>}
+          </>
+        ) : (
+          <p
+            className="result-message"
+            data-celebrate={(celebrate && !prefersReducedMotion()) || undefined}
+          >
+            {t(`results.message.${message}` as MessageKey)}
+          </p>
+        )}
       </header>
 
+      {matchOver && <MatchTable view={view} />}
+
+      {matchOver && <h2 className="last-game">{t("match.lastGame")}</h2>}
       <ol className="podium">
         {view.finishOrder.map((seat, index) => {
           const player = view.players.find((p) => p.seat === seat);
@@ -76,28 +94,33 @@ export function Results({ view, error, again, leave, setTimer, onFullRules }: Pr
         </dl>
       )}
 
-      <section>
-        <h2 id="scoreboard">{t("results.scoreboard")}</h2>
-        <ul className="scoreboard" aria-labelledby="scoreboard">
-          {ranking.map((p) => (
-            <li key={p.seat} data-me={p.seat === view.seat || undefined}>
-              <span>{p.name}</span>
-              <span className="score">{signed(p.score)}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="hint">{t("results.justForFun")}</p>
-      </section>
+      {inMatch ? (
+        !matchOver && <MatchTable view={view} />
+      ) : (
+        <section>
+          <h2 id="scoreboard">{t("results.scoreboard")}</h2>
+          <ul className="scoreboard" aria-labelledby="scoreboard">
+            {ranking.map((p) => (
+              <li key={p.seat} data-me={p.seat === view.seat || undefined}>
+                <span>{p.name}</span>
+                <span className="score">{signed(p.score)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="hint">{t("results.justForFun")}</p>
+        </section>
+      )}
 
+      <MatchSetting view={view} setMatch={setMatch} />
       <TimerSetting view={view} setTimer={setTimer} />
 
       <div className="actions">
         {isHost ? (
           <button type="button" className="btn btn-primary" onClick={again}>
-            {t("results.playAgain")}
+            {t(matchOver ? "match.new" : "results.playAgain")}
           </button>
         ) : (
-          <p className="hint">{t("results.waitHost")}</p>
+          <p className="hint">{t(matchOver ? "match.waitHost" : "results.waitHost")}</p>
         )}
         <button type="button" className="btn btn-quiet" onClick={leaving.open}>
           {t("results.leave")}

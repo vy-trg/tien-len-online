@@ -1,6 +1,6 @@
 import type { Card } from "@tien-len/rules";
 import { readSession, readStorage, removeStorage, writeSession, writeStorage } from "../storage";
-import type { Difficulty, StateView, TurnSeconds } from "../protocol";
+import type { Difficulty, MatchTarget, StateView, TurnSeconds } from "../protocol";
 
 /** The part of a socket.io client the store uses, so tests can fake it. */
 export interface NetSocket {
@@ -366,6 +366,7 @@ export function createStore(socket: NetSocket) {
     addBot: (difficulty: Difficulty) => act("room:addBot", { difficulty }),
     again: () => act("game:again"),
     setTimer: (seconds: TurnSeconds | null) => act("room:setTimer", { seconds }),
+    setMatch: (target: MatchTarget | null) => act("room:setMatch", { target }),
     pause: () => act("game:pause"),
     resume: () => act("game:resume"),
     pass: () => act("game:pass", seenTurn()),

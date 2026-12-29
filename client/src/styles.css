@@ -185,7 +185,7 @@ h2 {
   text-align: center;
 }
 
-.timer-setting {
+.room-setting {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -194,7 +194,7 @@ h2 {
   font-weight: 650;
 }
 
-p.timer-setting {
+p.room-setting {
   justify-content: flex-start;
   gap: 0.35rem;
   white-space: pre-wrap;
@@ -573,6 +573,95 @@ input[aria-invalid="true"] {
   font-variant-numeric: tabular-nums;
 }
 
+.match-winner {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin-top: 0.4rem;
+  padding: 1rem;
+  border-radius: var(--radius);
+  background: var(--felt);
+  color: var(--felt-ink);
+}
+
+.match-winner svg {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.match-winner .result-message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.game-won {
+  margin-top: 0.6rem;
+  font-weight: 650;
+}
+
+.last-game {
+  margin-bottom: -0.5rem;
+}
+
+.tie-note {
+  margin-bottom: 0.5rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-weight: 650;
+}
+
+.match-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.match-table th,
+.match-table td {
+  padding: 0.4rem 0 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+.match-table th:first-child,
+.match-table td:first-child,
+.match-table .name,
+.match-table tbody th {
+  text-align: left;
+}
+
+.match-table th:first-child,
+.match-table td:first-child {
+  padding-left: 0;
+}
+
+.match-table thead th {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  vertical-align: bottom;
+}
+
+.match-table tbody th {
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+
+.match-table .total,
+.match-table [data-me] th,
+.match-table [data-winner] td,
+.match-table [data-winner] th {
+  font-weight: 800;
+}
+
 .confetti {
   position: fixed;
   inset: 0;
@@ -904,6 +993,48 @@ input[aria-invalid="true"] {
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A name with the points of a match behind it. */
+.named-points {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+/* The own points share the top bar: on phones Home keeps only its icon to make room. */
+@media (max-width: 30rem) {
+  .top-bar:has(.named-points) .home-button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (max-width: 359px) {
+  .top-bar .named-points {
+    flex-direction: column;
+    gap: 0.1rem;
+    font-size: 0.75rem;
+    line-height: 1.2;
+  }
+}
+
+.match-points {
+  flex: none;
+  min-width: 1.4rem;
+  padding: 0 0.3rem;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1.2rem;
+  text-align: center;
 }
 
 .opponent-count {
@@ -1357,7 +1488,7 @@ input[aria-invalid="true"] {
     align-content: start;
   }
 
-  .game-screen .opponent-name,
+  .game-screen .named-points,
   .game-screen .opponent-count {
     grid-column: 1 / -1;
   }
