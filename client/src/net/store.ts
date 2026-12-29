@@ -45,8 +45,8 @@ export interface ClientState {
   clockFrom: number | null;
   /** The newest automatic play, for a moment. */
   auto: { seat: number; cards: Card[] | null } | null;
-  /** The newest player who left during the game, for a moment; `bot` plays on, if anyone has to. */
-  left: { name: string; bot: string | null } | null;
+  /** The newest player who left during the game, for a moment. */
+  left: { name: string } | null;
   session: Session | null;
   /** The reason the last action failed, until the next action. */
   error: string | null;

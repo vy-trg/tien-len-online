@@ -1047,13 +1047,25 @@ describe("Table", () => {
     },
   );
 
+  it.each([
+    ["en", "Left"],
+    ["vi", "Đã rời"],
+  ] as const)("shows only that a player left, without a number of cards (%s)", (lang, left) => {
+    const players = [player(0), player(1, { left: true, cardCount: 0 }), player(2)];
+    show(<Table {...props(view({ players }))} />, lang);
+    const seat = [...document.querySelectorAll(".opponent")].find((e) =>
+      e.textContent?.includes("P1"),
+    )!;
+    expect(seat.textContent).toBe(`P1${left}`);
+  });
+
   const EN_LEAVE = {
     title: "Leave this room?",
     stay: "Keep playing",
     leave: "Leave",
     home: "Home",
-    hand: "A bot will finish the game for you. You cannot come back to this seat.",
-    out: "Your place in this game stays. You cannot come back to this seat; a bot joins in the next game.",
+    hand: "You are out of this game and cannot come back.",
+    out: "Your place in this game stays. You cannot come back to this room.",
     closes: "Nobody else is here, so the room will close.",
   };
   const VI_LEAVE = {
@@ -1061,8 +1073,8 @@ describe("Table", () => {
     stay: "Chơi tiếp",
     leave: "Rời phòng",
     home: "Trang chủ",
-    hand: "Bot sẽ chơi tiếp ván này thay bạn. Bạn không thể quay lại ghế này.",
-    out: "Thứ hạng của bạn trong ván này được giữ. Bạn không thể quay lại ghế này; bot sẽ vào ở ván sau.",
+    hand: "Bạn sẽ ra khỏi ván này và không quay lại được.",
+    out: "Thứ hạng của bạn trong ván này vẫn giữ nguyên. Bạn sẽ không quay lại phòng này được.",
     closes: "Không còn ai khác nên phòng sẽ đóng.",
   };
   const alone = { players: [player(0), player(1, { bot: true, difficulty: "easy" as const })] };
@@ -1103,7 +1115,13 @@ describe("Results", () => {
       finishOrder: [2, 0, 3, 1],
       ...over,
     });
-  const props = (v: StateView) => ({ view: v, error: null, again: vi.fn(), leave: vi.fn() });
+  const props = (v: StateView) => ({
+    view: v,
+    error: null,
+    again: vi.fn(),
+    leave: vi.fn(),
+    addBot: vi.fn(),
+  });
 
   it("lists the finish order 1st to 4th", () => {
     show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props(done())} />);
@@ -1135,6 +1153,74 @@ describe("Results", () => {
     expect(screen.getByText("Waiting for the host to start the next game…")).toBeTruthy();
   });
 
+  it.each([
+    ["en", "Left", /cards? left/],
+    ["vi", "Đã rời", /còn \d+ lá/],
+  ] as const)("does not say how many cards a player had who left (%s)", (lang, left, cards) => {
+    const players = [player(0, { cardCount: 0 }), player(1, { left: true, cardCount: 0 })];
+    const v = done({ players, finishOrder: [0, 1] });
+    show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props(v)} />, lang);
+    const [mine, theirs] = [...document.querySelectorAll(".podium-row")];
+    expect(theirs?.textContent).toContain(left);
+    expect(theirs?.textContent).not.toMatch(cards);
+    expect(mine?.textContent).toMatch(cards);
+  });
+
+  const TEXT = {
+    en: {
+      again: "Play Again",
+      add: "Add Bot",
+      easy: "Easy",
+      need: "Add a bot to play again.",
+      next: "Next game: P0, Bot 1",
+    },
+    vi: {
+      again: "Chơi lại",
+      add: "Thêm bot",
+      easy: "Dễ",
+      need: "Thêm bot để chơi lại.",
+      next: "Ván sau: P0, Bot 1",
+    },
+  };
+  it.each(["en", "vi"] as const)(
+    "asks the host for a bot when nobody else is left (%s)",
+    (lang) => {
+      const text = TEXT[lang];
+      const players = [player(0), player(1, { left: true, cardCount: 0 })];
+      const p = props(done({ players, finishOrder: [0, 1] }));
+      const { unmount } = show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...p} />, lang);
+      const again = screen.getByRole("button", { name: text.again }) as HTMLButtonElement;
+      expect(again.disabled).toBe(true);
+      expect(screen.getByText(text.need)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: text.add }));
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: text.easy }));
+      expect(p.addBot).toHaveBeenCalledWith("easy");
+      unmount();
+
+      const added = [...players, player(2, { name: "Bot 1", bot: true, difficulty: "easy" })];
+      const v = done({ players: added, finishOrder: [0, 1] });
+      show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props(v)} />, lang);
+      expect((screen.getByRole("button", { name: text.again }) as HTMLButtonElement).disabled).toBe(
+        false,
+      );
+      expect(screen.queryByText(text.need)).toBeNull();
+      expect(screen.getByText(text.next)).toBeTruthy();
+      expect(document.querySelectorAll(".podium-row")).toHaveLength(2);
+    },
+  );
+
+  it("offers a bot only to the host and only while a seat is free", () => {
+    const v = done();
+    const { unmount } = show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props(v)} />);
+    expect(screen.queryByRole("button", { name: "Add Bot" })).toBeNull();
+    expect(screen.queryByText(/Next game/)).toBeNull();
+    unmount();
+    const players = [0, 1, 2, 3].map((s) => player(s, { left: s === 3 }));
+    show(<Results setTimer={vi.fn()} setMatch={vi.fn()} {...props({ ...v, players, seat: 1 })} />);
+    expect(screen.queryByRole("button", { name: "Add Bot" })).toBeNull();
+    expect(screen.getByText("Next game: P0, P1, P2")).toBeTruthy();
+  });
+
   it("leaves, and marks players who already left", () => {
     const left = done({ players: [0, 1, 2, 3].map((s) => player(s, { left: s === 2 })) });
     const p = props(left);
@@ -1143,7 +1229,7 @@ describe("Results", () => {
     fireEvent.click(screen.getByRole("button", { name: "Leave" }));
     expect(p.leave).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText("A bot will take your seat in the next game.")).toBeTruthy();
+    expect(within(dialog).getByText("Your seat will be free.")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Leave" }));
     expect(p.leave).toHaveBeenCalledOnce();
   });

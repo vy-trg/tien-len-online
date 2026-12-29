@@ -25,19 +25,27 @@ export function MatchTable({ view }: { view: StateView }) {
   const { t, lang } = useI18n();
   const { match } = view;
   if (!match?.points || !match.lastGame) return null;
-  const { target, points, lastGame, winner } = match;
+  const { target, points, lastGame, winner, gone = [] } = match;
   const over = winner !== null;
+  // Without a bot that was added since. Who left during the game comes last, without a place.
   const rows = view.players
-    .map((p) => ({ ...p, total: points[p.seat] ?? 0, won: lastGame[p.seat] ?? 0 }))
-    .sort((a, b) => b.total - a.total);
-  const top = rows[0]?.total ?? 0;
-  const leaders = rows.filter((p) => p.total === top).map((p) => p.name);
-  const place = (total: number) => 1 + rows.filter((p) => p.total > total).length;
+    .filter((p) => p.seat < lastGame.length)
+    .map((p) => ({
+      ...p,
+      total: points[p.seat] ?? 0,
+      won: lastGame[p.seat] ?? 0,
+      out: gone.includes(p.seat),
+    }))
+    .sort((a, b) => Number(a.out) - Number(b.out) || b.total - a.total);
+  const ranked = rows.filter((p) => !p.out);
+  const top = ranked[0]?.total ?? 0;
+  const leaders = ranked.filter((p) => p.total === top).map((p) => p.name);
+  const place = (total: number) => 1 + ranked.filter((p) => p.total > total).length;
   const title = over ? t("match.standings") : t("match.title", { target });
   return (
     <section>
       <h2 id="match-points">{title}</h2>
-      {!over && top >= target && (
+      {!over && top >= target && leaders.length > 1 && (
         <p className="tie-note">
           {t("match.tied", {
             names: new Intl.ListFormat(lang).format(leaders),
@@ -64,11 +72,11 @@ export function MatchTable({ view }: { view: StateView }) {
               data-me={p.seat === view.seat || undefined}
               data-winner={p.seat === winner || undefined}
             >
-              {over && <td>{t(`results.place.${place(p.total)}` as MessageKey)}</td>}
+              {over && <td>{p.out ? "–" : t(`results.place.${place(p.total)}` as MessageKey)}</td>}
               <th scope="row">{p.name}</th>
               <td>{signed(p.won)}</td>
               <td className="total">{p.total < 0 ? signed(p.total) : p.total}</td>
-              {!over && <td>{Math.max(0, target - p.total)}</td>}
+              {!over && <td>{p.out ? "–" : Math.max(0, target - p.total)}</td>}
             </tr>
           ))}
         </tbody>
