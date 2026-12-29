@@ -177,15 +177,19 @@ describe("room:leave", () => {
     expect(last(p1).players.map((p) => p.bot)).toEqual([false, true]);
   });
 
-  it("is rejected with GAME_IN_PROGRESS during a game", async () => {
-    const [host, guest] = await h.lobbyOf(2);
-    await emit(host!.socket, "game:start");
-    expect(await emit(guest!.socket, "room:leave")).toMatchObject({
-      ok: false,
-      code: "GAME_IN_PROGRESS",
-    });
-    expect(last(guest!).phase).toBe("playing");
-  });
+  it("during a game: a bot plays on, also after a restart from Postgres", async () => {
+    const [host, guest] = (await h.lobbyOf(2)) as [Client, Client];
+    await emit(host.socket, "game:start");
+    expect((await emit(guest.socket, "room:leave")).ok).toBe(true);
+    await waitFor(() => last(host).players[1]?.bot === true, "bot");
+    await expectReplayMatchesLive(host.code);
+    await h.restart();
+    const back = await h.rejoin(host.code, host.seatToken);
+    expect(back.res.ok).toBe(true);
+    expect((await h.rejoin(guest.code, guest.seatToken)).res.code).toBe("INVALID_TOKEN");
+    playOn(back);
+    await waitFor(() => last(back)?.phase === "finished", "game finished", 20000);
+  }, 30000);
 });
 
 /** n humans play a game to the end (easy singles); everyone is on the Results screen. */

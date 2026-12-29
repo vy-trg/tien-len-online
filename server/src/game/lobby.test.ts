@@ -95,6 +95,12 @@ describe("PlayerLeft", () => {
     expect(() => applyEvent(lobby, left(5))).toThrow();
     const started = startedState();
     expect(() => applyEvent(started, left(1))).toThrow();
+    const leftMidGame: GameEvent = { type: "PlayerLeft", payload: { seat: 1, phase: "playing" } };
+    expect(() => applyEvent(lobby, leftMidGame)).toThrow();
+    expect(() => applyEvent(started, leveledBot(1, 1, "medium"))).toThrow();
+    const after = applyEvent(started, leftMidGame);
+    expect(() => applyEvent(after, leftMidGame)).toThrow();
+    expect(() => applyEvent(after, human(1))).toThrow();
   });
 });
 
@@ -112,8 +118,14 @@ describe("decideLeave", () => {
     expect(decideLeave(lobby, 1)).toEqual({ ok: true, events: [left(1)] });
   });
 
-  it("during a game it is rejected with GAME_IN_PROGRESS", () => {
-    expect(decideLeave(startedState(), 1)).toEqual({ ok: false, code: "GAME_IN_PROGRESS" });
+  it("during a game a medium bot takes the seat, and the host role moves", () => {
+    expect(decideLeave(startedState(), 0)).toEqual({
+      ok: true,
+      events: [
+        { type: "PlayerLeft", payload: { seat: 0, phase: "playing", host: 1 } },
+        leveledBot(0, 1, "medium"),
+      ],
+    });
   });
 });
 

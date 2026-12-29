@@ -9,7 +9,7 @@ export interface PlayerView {
   bot: boolean;
   /** Null for humans. */
   difficulty: Difficulty | null;
-  /** Left on the Results screen; a bot takes the seat when the next game starts. */
+  /** Left with no cards to play; a bot takes the seat when the next game starts. */
   left: boolean;
   /** Points over the finished games outside a match. */
   score: number;

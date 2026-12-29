@@ -8,7 +8,7 @@ type Timer = ReturnType<typeof setTimeout>;
  * object, so a timeout already waiting in the room queue can tell that it is out of date.
  */
 export interface TurnClock {
-  /** The room's nextSeq when the turn began, which no other turn has. */
+  /** The room's `turn` when it was made. */
   readonly turn: number;
   readonly totalMs: number;
   /** Time left when it was started or stopped. */
@@ -31,6 +31,8 @@ export interface Room {
   state: RoomState;
   /** Next free seq in this game's event log. */
   nextSeq: number;
+  /** Identifies the current turn: nextSeq when it began. Someone leaving does not change it. */
+  turn: number;
   lastActivity: number;
   /** Live connection per human seat. A human seat missing here is shown as disconnected. */
   readonly sockets: Map<number, Socket>;
@@ -58,6 +60,8 @@ export function createRoom(init: {
   code: string;
   state: RoomState;
   nextSeq: number;
+  /** Only for a room that comes from its log. */
+  turn?: number;
   now: number;
 }): Room {
   let tail: Promise<unknown> = Promise.resolve();
@@ -66,6 +70,7 @@ export function createRoom(init: {
     code: init.code,
     state: init.state,
     nextSeq: init.nextSeq,
+    turn: init.turn ?? init.nextSeq,
     lastActivity: init.now,
     sockets: new Map(),
     botTimer: undefined,

@@ -54,7 +54,7 @@ export function finishMatchGame(match: Match, finishOrder: readonly number[]): M
   return { ...match, points, lastGame, winner: matchWinner(points, match.target) };
 }
 
-/** Someone new takes a seat between two games. */
+/** Someone new takes a seat. */
 export const resetSeat = (match: Match, seat: number): Match => ({
   ...match,
   points: match.points?.map((p, i) => (i === seat ? 0 : p)) ?? null,

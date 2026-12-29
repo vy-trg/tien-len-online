@@ -68,18 +68,25 @@ export function decideSetMatch(
   return { ok: true, events: [{ type: "MatchSet", payload: { target } }] };
 }
 
+/** The bot that takes the seat of a player who left; `bots` is how many the room has already. */
+const replacementBot = (seat: number, bots: number): GameEvent => ({
+  type: "PlayerJoined",
+  payload: { seat, name: `Bot ${bots + 1}`, bot: true, difficulty: "medium" },
+});
+
 /**
- * In the lobby the seat is freed and later seats shift down. On the Results screen the seat is
- * only marked left; if it was the host's, the lowest-numbered connected human takes over (or,
- * if nobody is connected, the lowest-numbered human still in the room).
+ * In the lobby the seat is freed and later seats shift down. After that the seat is only marked
+ * left; if it was the host's, the lowest-numbered connected human takes over (or, if nobody is
+ * connected, the lowest-numbered human still in the room). During a game a bot takes over a seat
+ * that still has cards.
  */
 export function decideLeave(
   state: RoomState,
   seat: number,
   connected: ReadonlySet<number> = new Set(),
 ): Decision {
-  if (state.phase === "playing") return no("GAME_IN_PROGRESS");
-  if (state.phase === "lobby") {
+  const { phase } = state;
+  if (phase === "lobby") {
     return { ok: true, events: [{ type: "PlayerLeft", payload: { seat } }] };
   }
   const others = state.players.filter((p) => !p.bot && !p.left && p.seat !== seat);
@@ -87,11 +94,12 @@ export function decideLeave(
     seat === state.host
       ? (others.find((p) => connected.has(p.seat)) ?? others[0])?.seat
       : undefined;
-  const payload =
-    host === undefined
-      ? { seat, phase: "finished" as const }
-      : { seat, phase: "finished" as const, host };
-  return { ok: true, events: [{ type: "PlayerLeft", payload }] };
+  const payload = host === undefined ? { seat, phase } : { seat, phase, host };
+  const events: GameEvent[] = [{ type: "PlayerLeft", payload }];
+  if (phase === "playing" && !state.game?.finished.includes(seat)) {
+    events.push(replacementBot(seat, state.players.filter((p) => p.bot).length));
+  }
+  return { ok: true, events };
 }
 
 export function decideStart(
@@ -122,13 +130,10 @@ export function decideRestart(
 ): Decision {
   if (seat !== state.host) return no("NOT_HOST");
   if (state.phase !== "finished" || !state.game) return no("GAME_NOT_FINISHED");
-  let bots = state.players.filter((p) => p.bot).length;
-  const newBots: GameEvent[] = state.players
+  const bots = state.players.filter((p) => p.bot).length;
+  const newBots = state.players
     .filter((p) => p.left)
-    .map((p) => ({
-      type: "PlayerJoined",
-      payload: { seat: p.seat, name: `Bot ${++bots}`, bot: true, difficulty: "medium" },
-    }));
+    .map((p, i) => replacementBot(p.seat, bots + i));
   const { hands } = deal(shuffle(fullDeck(), rand), state.players.length);
   const leader = laterGameLeader(state.game.finished);
   return {
