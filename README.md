@@ -74,6 +74,14 @@ The server decides both; the phone only shows them.
 - **A pause is only in memory.** A restart ends it and resets the number of pauses used.
 - **Rollback:** a server version from before the timer cannot replay a log with a `TimerSet` event. It skips those rooms on startup; other rooms are fine.
 
+## Match to 10 points
+The host can choose "Play to: 10 points" in the lobby and on the Results screen; the default is no limit. The rules are in [docs/rules.md](docs/rules.md).
+
+- **In the event log:** `MatchSet` holds the choice. Points, ties and the winner are not stored; replay works them out from `GameFinished`, so they survive a restart. Logs without `MatchSet` have no limit.
+- **One pure function** gives the points for a game: `gamePoints` in `server/src/game/match.ts`. Totals may go below 0.
+- **The match and the room scoreboard are separate.** A game counts for one or the other, never both.
+- **Rollback:** a server version from before the match cannot replay a log with a `MatchSet` event, even if the match was switched off again. It skips those rooms on startup; other rooms are fine.
+
 ## Deploy
 The Docker image holds the server and the built client. It applies the migrations and then starts the server on `0.0.0.0:$PORT`.
 

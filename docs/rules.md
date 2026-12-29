@@ -20,3 +20,17 @@
 - Rooms can limit the time per turn (a room setting, not a game rule). When the time runs out, the player passes, or leads their lowest legal single.
 - Passing locks you out until the round ends. The round ends when everyone else still in the round has passed; the last player to play leads the next round.
 - Players finish in order 1st to 4th.
+
+## Match to 10 points
+
+A room option, not a game rule: the host chooses "Play to: No limit / 10 points" between games. Without a limit, nothing below applies.
+
+- Everyone starts at 0. Each game gives points by place:
+  - 4 players: 3 / 2 / 1 / 0
+  - 3 players: 3 / 2 / 0
+  - 2 players: 3 / 0
+- The match ends after a game when the highest total is 10 or more and only one player has it. If the top is tied, everyone plays another game.
+- The room scoreboard (+3 / +1 / -1 / -3) does not change during a match.
+- The winner of the last game leads the next one, also in a new match. A new match starts from 0.
+- When a player leaves between games, the others keep their points. The bot that takes the seat starts at 0.
+- Switching the match off loses its points.
