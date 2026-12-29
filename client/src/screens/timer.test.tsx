@@ -197,6 +197,32 @@ describe("an automatic play", () => {
   });
 });
 
+describe("when someone leaves during the game", () => {
+  it.each([
+    ["en", "Bot 1", "Lan left. Bot 1 plays on."],
+    ["vi", "Bot 1", "Lan đã rời phòng. Bot 1 chơi tiếp."],
+    ["en", null, "Lan left. A bot joins in the next game."],
+    ["vi", null, "Lan đã rời phòng. Bot sẽ vào ở ván sau."],
+  ] as const)("the others are told for a moment (%s, %s)", (lang, bot, text) => {
+    vi.useFakeTimers();
+    localStorage.setItem("tienlen.lang", lang);
+    localStorage.setItem("tienlen.session", JSON.stringify({ code: "ABCDE", seatToken: "t" }));
+    const socket = new FakeSocket();
+    render(<App store={createStore(socket)} bannerDelayMs={0} />);
+    act(() => {
+      socket.connectNow();
+      socket.fire("state", view());
+      socket.fire("turn:auto", { seat: 1, cards: null });
+      socket.fire("player:left", { name: "Lan", bot });
+    });
+    expect(document.querySelectorAll(".toast")).toHaveLength(1);
+    expect(screen.getByText(text)).toBeTruthy();
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(document.querySelector(".toast")).toBeNull();
+    vi.useRealTimers();
+  });
+});
+
 describe("pause", () => {
   it.each([
     ["en", "Pause", "Rules"],

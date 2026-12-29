@@ -1047,17 +1047,49 @@ describe("Table", () => {
     },
   );
 
-  it("does not let the player leave during a game", () => {
-    show(<Table {...props(view())} />);
-    const home = screen.getByRole("button", { name: "Home" });
+  const EN_LEAVE = {
+    title: "Leave this room?",
+    stay: "Keep playing",
+    leave: "Leave",
+    home: "Home",
+    hand: "A bot will finish the game for you. You cannot come back to this seat.",
+    out: "Your place in this game stays. You cannot come back to this seat; a bot joins in the next game.",
+    closes: "Nobody else is here, so the room will close.",
+  };
+  const VI_LEAVE = {
+    title: "Rời phòng này?",
+    stay: "Chơi tiếp",
+    leave: "Rời phòng",
+    home: "Trang chủ",
+    hand: "Bot sẽ chơi tiếp ván này thay bạn. Bạn không thể quay lại ghế này.",
+    out: "Thứ hạng của bạn trong ván này được giữ. Bạn không thể quay lại ghế này; bot sẽ vào ở ván sau.",
+    closes: "Không còn ai khác nên phòng sẽ đóng.",
+  };
+  const alone = { players: [player(0), player(1, { bot: true, difficulty: "easy" as const })] };
+  it.each([
+    ["en", EN_LEAVE, "hand", {}],
+    ["vi", VI_LEAVE, "hand", {}],
+    ["en", EN_LEAVE, "out", { hand: [], finishOrder: [0], whoseTurn: 1 }],
+    ["vi", VI_LEAVE, "out", { hand: [], finishOrder: [0], whoseTurn: 1 }],
+    ["en", EN_LEAVE, "closes", alone],
+    ["vi", VI_LEAVE, "closes", alone],
+  ] as const)("asks before leaving a game (%s, %#)", (lang, text, reason, over) => {
+    const leave = vi.fn();
+    show(<Table {...props(view(over as Partial<StateView>))} leave={leave} />, lang);
+    const home = screen.getByRole("button", { name: text.home });
     fireEvent.click(home);
-    const dialog = screen.getByRole("dialog", { name: "Leave this room?" });
-    expect(within(dialog).getByText("You can leave after this game.")).toBeTruthy();
-    const buttons = within(dialog).getAllByRole("button");
-    expect(buttons.map((b) => b.textContent)).toEqual(["OK"]);
-    fireEvent.click(buttons[0] as HTMLElement);
+    const dialog = screen.getByRole("dialog", { name: text.title });
+    expect(within(dialog).getByText(text[reason])).toBeTruthy();
+    const [stay, go] = within(dialog).getAllByRole("button") as [HTMLElement, HTMLElement];
+    expect([stay.textContent, go.textContent]).toEqual([text.stay, text.leave]);
+    expect(document.activeElement).toBe(stay);
+    fireEvent.click(stay);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(home);
+    expect(leave).not.toHaveBeenCalled();
+    fireEvent.click(home);
+    fireEvent.click(screen.getByRole("button", { name: text.leave }));
+    expect(leave).toHaveBeenCalledOnce();
   });
 });
 
