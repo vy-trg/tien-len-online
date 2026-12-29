@@ -74,6 +74,14 @@ The server decides both; the phone only shows them.
 - **A pause is only in memory.** A restart ends it and resets the number of pauses used.
 - **Rollback:** a server version from before the timer cannot replay a log with a `TimerSet` event. It skips those rooms on startup; other rooms are fine.
 
+## Leaving during a game
+Home always offers a way out. It is final: the seat token stops working at once.
+
+- **With cards left**, a Medium bot takes the seat, the hand and the turn, and starts at 0 points. **Already out of cards**, the player keeps their name and place in this game's results, and the bot joins at the next game.
+- **The room goes on.** The host role moves to the lowest-numbered connected person, the leaver's pause ends, and the others are told. The time of the player on turn does not change. When the last human leaves, the room closes.
+- **In the event log:** `PlayerLeft` with `phase: "playing"`, then `PlayerJoined` for the bot if the seat still has cards, written together.
+- **Rollback:** a server version from before this cannot replay a log with such an event. It skips those rooms on startup; other rooms are fine.
+
 ## Match to 10 points
 The host can choose "Play to: 10 points" in the lobby and on the Results screen; the default is no limit. The rules are in [docs/rules.md](docs/rules.md).
 
