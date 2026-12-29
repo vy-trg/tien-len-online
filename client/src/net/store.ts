@@ -111,6 +111,8 @@ export function createStore(socket: NetSocket) {
   let rejoinId = 0;
   let entryId = 0;
   let sending = false;
+  /** The turn of the move that was sent last, unless it failed. */
+  let movedIn: string | null = null;
   const waiters: ((connected: boolean) => void)[] = [];
   const listeners = new Set<() => void>();
 
@@ -180,6 +182,20 @@ export function createStore(socket: NetSocket) {
     // The server is handing over: it drops this connection next, and the rejoin does the rest.
     if (ack.code === "SERVER_STARTING") set({ starting: true });
     else if (!ack.ok) set({ error: ack.code ?? "UNKNOWN" });
+    return ack;
+  }
+
+  /**
+   * A play or pass, at most one per turn. The answer arrives before the new state, so a second tap
+   * can still see the old turn after the first one was accepted.
+   */
+  async function move(event: string, payload?: object): Promise<Ack> {
+    const turn = seenTurn();
+    const id = `${state.view?.gameId}/${turn?.turn}`;
+    if (movedIn === id) return { ok: false };
+    movedIn = id;
+    const ack = await act(event, payload || turn ? { ...payload, ...turn } : undefined);
+    if (movedIn === id && (!ack.ok || !turn)) movedIn = null;
     return ack;
   }
 
@@ -369,12 +385,9 @@ export function createStore(socket: NetSocket) {
     setMatch: (target: MatchTarget | null) => act("room:setMatch", { target }),
     pause: () => act("game:pause"),
     resume: () => act("game:resume"),
-    pass: () => act("game:pass", seenTurn()),
+    pass: () => move("game:pass"),
     play: (cards: readonly Card[]) =>
-      act("game:play", {
-        cards: cards.map(({ rank, suit }) => ({ rank, suit })),
-        ...seenTurn(),
-      }),
+      move("game:play", { cards: cards.map(({ rank, suit }) => ({ rank, suit })) }),
 
     reconnect: open,
     /** Gives up a create or join that is still waiting for the server, and forgets its error. */
