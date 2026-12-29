@@ -86,6 +86,27 @@ describe("restart recovery", () => {
     expect(replay(await h.store.load(room.gameId))).toEqual(room.state);
   }, 45_000);
 
+  it("keeps the points of a match, between games and during one", async () => {
+    const [a, b] = await humansAndBots();
+    await emit(a.socket, "room:setMatch", { target: 10 });
+    await emit(a.socket, "game:start");
+    await playUntil([a, b], () => [a, b].every((c) => last(c).phase === "finished"));
+    const { match } = last(a);
+    expect([...match!.points!].sort()).toEqual([0, 1, 2, 3]);
+
+    await h.restart();
+    const [a2, b2] = await rejoinBoth(a, b);
+    expect(last(b2).match).toEqual(match);
+    await emit(a2.socket, "game:again");
+    await waitFor(() => last(a2).phase === "playing", "game 2");
+
+    await h.restart();
+    const [a3] = await rejoinBoth(a, b);
+    expect(last(a3).match).toEqual({ ...match, lastGame: null });
+    const room = h.app.rooms.get(a.code)!;
+    expect((await types(room.gameId)).filter((t) => t === "MatchSet")).toHaveLength(1);
+  }, 30_000);
+
   it("a bot whose turn it was moves by itself, before anyone rejoins", async () => {
     await h.restart({ botDelayMs: () => 60_000 });
     const [a, b] = await humansAndBots();
