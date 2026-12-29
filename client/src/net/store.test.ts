@@ -278,14 +278,59 @@ describe("leave", () => {
 
   it("keeps everything and shows the reason when the server refuses", async () => {
     localStorage.setItem("tienlen.session", JSON.stringify(SESSION));
-    socket.answers["room:leave"] = { ok: false, code: "GAME_IN_PROGRESS" };
+    socket.answers["room:leave"] = { ok: false, code: "DB_ERROR" };
     const store = createStore(socket);
     socket.connectNow();
     socket.fire("state", view({ phase: "playing" }));
     await store.leave();
     expect(store.getState().session).toEqual(SESSION);
     expect(store.getState().view).not.toBeNull();
-    expect(store.getState().error).toBe("GAME_IN_PROGRESS");
+    expect(store.getState().error).toBe("DB_ERROR");
+  });
+});
+
+describe("a quick double tap", () => {
+  const playing = (turn: number) => view({ phase: "playing", whoseTurn: 0, turn });
+  const three = [{ rank: 3, suit: 0 }] as const;
+
+  it("sends one move, also when the second tap comes after the answer but before the state", async () => {
+    socket.answers["game:play"] = "later";
+    const store = createStore(socket);
+    socket.connectNow();
+    socket.fire("state", playing(12));
+    const first = store.play(three);
+    expect((await store.play(three)).ok).toBe(false);
+    expect((await store.pass()).ok).toBe(false);
+    socket.later[0]!();
+    expect((await first).ok).toBe(true);
+    expect((await store.play(three)).ok).toBe(false);
+    expect(socket.eventsOf("game:play")).toHaveLength(1);
+    expect(socket.eventsOf("game:pass")).toHaveLength(0);
+    expect(store.getState().error).toBeNull();
+
+    socket.fire("state", playing(14));
+    await store.pass();
+    expect(socket.eventsOf("game:pass")).toHaveLength(1);
+  });
+
+  it("can be tried again after the server refused the move or did not answer", async () => {
+    const store = createStore(socket);
+    socket.connectNow();
+    socket.fire("state", playing(12));
+    for (const answer of [{ ok: false, code: "DB_ERROR" }, "timeout", { ok: true }] as const) {
+      socket.answers["game:pass"] = answer;
+      await store.pass();
+    }
+    expect(socket.eventsOf("game:pass")).toHaveLength(3);
+  });
+
+  it("does not block a room whose server sends no turn number", async () => {
+    const store = createStore(socket);
+    socket.connectNow();
+    socket.fire("state", { ...playing(1), turn: undefined });
+    await store.pass();
+    await store.pass();
+    expect(socket.eventsOf("game:pass")).toHaveLength(2);
   });
 });
 
@@ -594,12 +639,13 @@ describe("the turn number", () => {
     socket.connectNow();
     socket.fire("state", view({ phase: "playing", whoseTurn: 0, turn: 12 }));
     await store.play([{ rank: 5, suit: 0 }]);
+    socket.fire("state", view({ phase: "playing", whoseTurn: 0, turn: 14 }));
     await store.pass();
     expect(socket.eventsOf("game:play")[0]?.payload).toEqual({
       cards: [{ rank: 5, suit: 0 }],
       turn: 12,
     });
-    expect(socket.eventsOf("game:pass")[0]?.payload).toEqual({ turn: 12 });
+    expect(socket.eventsOf("game:pass")[0]?.payload).toEqual({ turn: 14 });
   });
 
   it("is left out for a server that does not send it: an old one refuses unknown fields", async () => {
