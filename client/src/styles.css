@@ -351,6 +351,12 @@ input {
   background: var(--bg);
 }
 
+/* The browser's own grey is too weak on this background. */
+input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 input[aria-invalid="true"] {
   border-color: var(--danger);
 }
