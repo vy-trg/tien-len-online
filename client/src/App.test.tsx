@@ -15,6 +15,7 @@ const lobbyView: StateView = {
   ],
   hand: [],
   table: null,
+  round: [],
   whoseTurn: null,
   passed: [],
   disconnected: [],

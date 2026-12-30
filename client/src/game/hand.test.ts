@@ -36,6 +36,7 @@ function view(over: Partial<StateView> = {}): StateView {
     players: [player(0), player(1), player(2)],
     hand: cards("9H", "3S", "KC", "3C"),
     table: null,
+    round: [],
     whoseTurn: 0,
     passed: [],
     disconnected: [],

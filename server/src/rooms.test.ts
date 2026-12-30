@@ -14,6 +14,7 @@ const mk = (code: string, now: number) =>
       stats: [],
       tableIsChop: false,
       played: [],
+      round: [],
     },
     nextSeq: 0,
     now,

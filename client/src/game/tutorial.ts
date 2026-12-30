@@ -126,7 +126,7 @@ export function startLesson(index: number): LessonRun {
     if (combo.type === "invalid") throw new Error(`Lesson ${index}: bad table`);
     game = { ...game, table: { seat: lesson.table.seat, cards, combo } };
   }
-  return { lesson: index, step: 0, game, tableIsChop: false };
+  return { lesson: index, step: 0, game, tableIsChop: false, round: [] };
 }
 
 /** Checks the learner's action against the rules first, then against what the step asks for. */

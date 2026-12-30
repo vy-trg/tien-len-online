@@ -121,6 +121,8 @@ export interface RoomState {
   readonly tableIsChop: boolean;
   /** Every card played so far in the current game (public: everyone saw it). */
   readonly played: readonly Card[];
+  /** The plays of this round before the one on the table, oldest first. */
+  readonly round: readonly (readonly Card[])[];
   /** Missing (an old log) and null both mean no timer. */
   readonly turnSeconds?: TurnSeconds | null;
   /** By seat, kept until that player moves again. */
@@ -149,6 +151,7 @@ const newGame = (state: RoomState, game: GameState, seats: readonly number[]): R
   stats: seats.map(() => ({ roundsWon: 0, chops: 0 })),
   tableIsChop: false,
   played: [],
+  round: [],
   autoMoves: undefined,
   ...(state.match && { match: startMatchGame(state.match, seats) }),
 });
@@ -192,6 +195,7 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
       stats: [],
       tableIsChop: false,
       played: [],
+      round: [],
       turnSeconds: event.payload.turnSeconds,
     };
   }
@@ -263,7 +267,8 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
         const stats = state.stats.map((s, i) =>
           i === table.seat ? { ...s, roundsWon: s.roundsWon + 1 } : s,
         );
-        return { ...left, game, stats, tableIsChop: game.table !== null && state.tableIsChop };
+        const tableIsChop = game.table !== null && state.tableIsChop;
+        return { ...left, game, stats, tableIsChop, round: [] };
       }
       if (phase !== undefined) fail(event, "the phase does not match the room");
       const newSeat = seatsAfterLeave(state.players, seat);
@@ -314,6 +319,8 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
         after.table !== null && (event.type === "Played" ? chop : state.tableIsChop);
       const played =
         event.type === "Played" ? [...state.played, ...event.payload.cards] : state.played;
+      const beaten = event.type === "Played" && before ? [before.cards] : [];
+      const round = roundOver ? [] : [...state.round, ...beaten];
       const { [seat]: last, ...others } = state.autoMoves ?? {};
       const cards = event.type === "Played" ? event.payload.cards : null;
       const autoMoves = event.payload.auto
@@ -321,7 +328,7 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
         : last
           ? others
           : state.autoMoves;
-      return { ...state, game: after, stats, tableIsChop, played, autoMoves };
+      return { ...state, game: after, stats, tableIsChop, played, round, autoMoves };
     }
     case "GameFinished": {
       if (state.phase !== "playing" || !state.game || !isGameOver(state.game)) {
