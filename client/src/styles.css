@@ -1804,6 +1804,126 @@ html:has(.stage) {
   }
 }
 
+/*
+ * Lower than any phone without its browser's bars: the circle goes beside the name, the cards and
+ * the status instead of above them, the hint gets one line, and the level of a bot is not shown.
+ */
+@container stage (max-height: 19.9rem) {
+  .game-screen[data-layout="landscape"] {
+    --hand-h: clamp(6rem, 36cqh, 11.25rem);
+    --right: max(var(--side), 6rem);
+    /* The circle, room for the warning beside it, and the longest status. */
+    --seat: calc(3rem + var(--game-text) * 6.6);
+
+    grid-template-columns:
+      var(--side) max(0px, var(--seat) - var(--side) - 0.6rem) minmax(0, 1fr)
+      max(0px, var(--seat) - var(--right) - 0.6rem) var(--right);
+    row-gap: 0.2rem;
+    padding-block: max(0.25rem, var(--safe-top)) max(0.25rem, var(--safe-bottom));
+
+    .opponent {
+      --avatar: 2rem;
+      --back-w: 0.8rem;
+      --fan-w: 4.5rem;
+    }
+
+    .opponent .avatar {
+      font-size: 0.875rem;
+    }
+
+    .opponent:not([data-at="top"]) {
+      display: grid;
+      grid-template: "avatar name" auto "avatar fan" auto "avatar status" 1.2em / auto minmax(
+          0,
+          1fr
+        );
+      gap: 0 1rem;
+      align-items: center;
+      width: var(--seat);
+      text-align: left;
+    }
+
+    .opponent[data-at="left"] {
+      justify-self: start;
+    }
+
+    .opponent[data-at="right"] {
+      justify-self: end;
+    }
+
+    .opponent .avatar {
+      grid-area: avatar;
+    }
+
+    .opponent .named-points {
+      grid-area: name;
+      min-height: 1.2em;
+    }
+
+    .opponent .match-points {
+      line-height: 1.2;
+    }
+
+    .opponent .fan {
+      grid-area: fan;
+    }
+
+    .opponent .player-status {
+      grid-area: status;
+    }
+
+    /* Hidden from view only: screen readers still get it. */
+    .player-status[data-level] {
+      width: 1px;
+      overflow: hidden;
+      opacity: 0;
+    }
+
+    .status-room [data-level] {
+      display: none;
+    }
+
+    .felt {
+      padding: 0.2rem 0.5rem;
+    }
+
+    .felt[data-chop] {
+      grid-template-columns: 4.1rem minmax(0, 1fr) auto;
+    }
+
+    .message {
+      height: calc(var(--game-text) * 1.5);
+    }
+
+    /* Three buttons in two rows, so that they are no higher than the hand. */
+    &[data-practice] {
+      --right: 10rem;
+
+      grid-template-areas:
+        "bar bar bar bar bar"
+        "left left felt right right"
+        "message message message message message"
+        "me hand hand hand buttons";
+
+      .buttons {
+        display: grid;
+        grid-template-columns: auto auto;
+        align-content: center;
+      }
+
+      .buttons .btn {
+        font-size: 1rem;
+        white-space: nowrap;
+      }
+
+      .buttons .btn-primary {
+        grid-column: 1 / -1;
+        order: -1;
+      }
+    }
+  }
+}
+
 /* "Landscape" next to five more buttons, such as on 320px. */
 @container stage (max-width: 22rem) {
   .direction-button {

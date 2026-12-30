@@ -103,7 +103,7 @@ function Opponent({ player, view, clockFrom }: SeatProps) {
           <CardBack key={i} />
         ))}
       </span>
-      <span className="player-status">
+      <span className="player-status" data-level={(level && status === level) || undefined}>
         {low && status === t("table.oneCardLeft") && (
           <svg className="low-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 2 1 22h22ZM11 9h2v6h-2Zm0 8h2v2h-2Z" />
@@ -114,7 +114,12 @@ function Opponent({ player, view, clockFrom }: SeatProps) {
       {/* Takes the width of the longest status, for the cards next to it at the top. */}
       <span className="status-room" aria-hidden="true">
         {possible.map((text) => (
-          <span key={text} data-text={text} data-icon={text === t("table.oneCardLeft")} />
+          <span
+            key={text}
+            data-text={text}
+            data-icon={text === t("table.oneCardLeft")}
+            data-level={text === level || undefined}
+          />
         ))}
       </span>
       {others.length > 0 && <span className="sr-only">{others.join(", ")}</span>}

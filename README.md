@@ -81,7 +81,7 @@ Your own seat is at the bottom, the next player in turn on your right. With two 
 - **One `Stage` component** turns the table and everything opened from it: dialogs, the rules, toasts and the results. Home, the lobby and the tutorial stay upright. Styles on the stage use container units (`cqw`, `cqh`), because viewport units and media queries do not know about the turn.
 - **Earlier plays of the round** stay on the table, small and without names, until the round ends. The server sends only those (`round` in the state), never a list of all played cards. If they do not fit even at the smallest size, the oldest are left out.
 - **Nothing moves during a game:** the hint line, the seats and the buttons have fixed places, and a pause or a lost connection is shown in the place of the hint line, so it covers no cards.
-- **Sizes:** on computers the whole table grows with the window. The cards in the hand and on the table are sized from the room they have (`tableCardWidths`).
+- **Sizes:** on computers the whole table grows with the window. The cards in the hand and on the table are sized from the room they have (`tableCardWidths`). Below 320px of height, as on a phone held sideways with the browser's bars showing, the circles go beside the names and the level of a bot is hidden.
 
 ## Leaving
 Home always offers a way out. It is final: the seat token stops working at once, and nobody plays for the player who left.

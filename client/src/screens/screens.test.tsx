@@ -907,6 +907,24 @@ describe("Table", () => {
       expect(room("P1")).toEqual([...always, "Bot · Easy"]);
     });
 
+    it("mark the level of a bot, which low screens hide, but no other status", () => {
+      const bot = { bot: true, difficulty: "easy" } as const;
+      const players = [
+        player(0),
+        player(1, bot),
+        player(2, bot),
+        player(3, { ...bot, cardCount: 1 }),
+      ];
+      show(<Table {...props(view({ players, passed: [2] }))} />);
+      const status = (name: string) => seatOf(name).querySelector(".player-status")!;
+      expect(status("P1").textContent).toBe("Bot · Easy");
+      expect(status("P1").hasAttribute("data-level")).toBe(true);
+      expect(status("P2").textContent).toBe("Passed");
+      expect(status("P2").hasAttribute("data-level")).toBe(false);
+      expect(status("P3").textContent).toBe("1 card left!");
+      expect(status("P3").hasAttribute("data-level")).toBe(false);
+    });
+
     it("stay in place when a player leaves", () => {
       const players = [player(0), player(1), player(2, { left: true, cardCount: 0 }), player(3)];
       show(<Table {...props(view({ players }))} />);
