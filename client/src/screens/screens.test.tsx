@@ -4,6 +4,7 @@ import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Lang } from "../i18n";
 import { I18nProvider } from "../i18nContext";
+import { StageContext } from "../components/Stage";
 import type { PlayerView, StateView } from "../protocol";
 import { Home } from "./Home";
 import { Lobby } from "./Lobby";
@@ -970,6 +971,39 @@ describe("Table", () => {
       expect(preview()).toBe(1);
       fireEvent.pointerUp(first, middle(1));
       expect(preview()).toBe(-1);
+    });
+  });
+
+  describe("swipe to select on a rotated table", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("follows the finger down the upright phone, and stops beside the hand", () => {
+      const hand = cards("3S", "4S", "5S", "6S", "9H");
+      const stage = { layout: "landscape", rotated: true, canSwitch: true } as const;
+      show(
+        <StageContext value={{ ...stage, toggle: vi.fn(), notices: null }}>
+          <Table {...props(view({ hand }))} />
+        </StageContext>,
+      );
+      // Turned clockwise: the first card is at the top of the screen, the hand's top at the right.
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        const index = handButtons().indexOf(this as HTMLButtonElement);
+        return index < 0 ? new DOMRect(0, 0, 100, 400) : new DOMRect(0, index * 24, 100, 72);
+      });
+      const at = (index: number, clientX = 50) => ({
+        clientX,
+        clientY: index * 24 + 12,
+        isPrimary: true,
+        buttons: 1,
+      });
+      const [first] = handButtons() as [HTMLButtonElement];
+      fireEvent.pointerDown(first, at(0));
+      fireEvent.pointerMove(first, at(2));
+      fireEvent.pointerMove(first, at(4, 150));
+      const pressed = handButtons().map((b) => b.getAttribute("aria-pressed") === "true");
+      expect(pressed).toEqual([true, true, true, false, false]);
     });
   });
 
