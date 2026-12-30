@@ -1177,7 +1177,7 @@ describe("Table", () => {
     stay: "Keep playing",
     leave: "Leave",
     home: "Home",
-    hand: "You are out of this game and cannot come back.",
+    hand: "You will be out of this game and can't come back.",
     out: "Your place in this game stays. You cannot come back to this room.",
     closes: "Nobody else is here, so the room will close.",
   };
