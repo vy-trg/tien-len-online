@@ -12,8 +12,8 @@ import { TableBar } from "../components/TableBar";
 import { Clock, PauseTime, useTimeWarning } from "../components/TurnTime";
 import { useWidth } from "../components/useWidth";
 import {
-  CARD_RATIO,
   cardWidths,
+  tableCardWidths,
   comboLabel,
   isLegalSelection,
   placeCards,
@@ -337,8 +337,7 @@ export function Table({
 /** With `fit`, the cards also shrink to the height the layout gives them. */
 export function PlayedCards({ cards, fit }: { cards: readonly Card[]; fit?: boolean }) {
   const [ref, width, height] = useWidth();
-  const widest = cardWidths(width).table;
-  const cardWidth = fit ? Math.min(widest, Math.floor(height / CARD_RATIO)) : widest;
+  const cardWidth = fit ? tableCardWidths(width, height).played : cardWidths(width).table;
   return (
     <div ref={ref} className="played" style={{ "--card-w": `${cardWidth}px` } as CSSProperties}>
       {placeCards(sortHand(cards), width, cardWidth).map(({ card, offset }) => (

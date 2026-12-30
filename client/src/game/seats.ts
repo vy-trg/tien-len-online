@@ -16,7 +16,7 @@ export function positionOf(seat: number, me: number, players: number): Position 
 }
 
 /** Sizes of the small cards of the earlier plays. The CSS of .earlier uses the same numbers. */
-const LARGEST = 30;
+const LARGE = 30;
 const SMALLEST = 16;
 const CARD_RATIO = 1.4;
 const PLAY_GAP = 0.3;
@@ -44,7 +44,9 @@ function fits(plays: readonly number[], cardWidth: number, width: number, height
  * number of cards of each, oldest first. `skip` is how many of the oldest have to go.
  */
 export function fitRound(plays: readonly number[], width: number, height: number) {
-  for (let cardWidth = LARGEST; cardWidth >= SMALLEST; cardWidth--) {
+  // Larger where the table is.
+  const largest = Math.max(LARGE, Math.floor(Math.min(width / 4.5, height * 0.3)));
+  for (let cardWidth = largest; cardWidth >= SMALLEST; cardWidth--) {
     if (fits(plays, cardWidth, width, height)) return { cardWidth, skip: 0 };
   }
   let skip = 0;

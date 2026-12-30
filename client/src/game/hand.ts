@@ -39,10 +39,26 @@ const MIN_TARGET = 24;
 
 /** Card sizes for a container of this width. Phone: 13 cards each show MIN_TARGET. Wide: the largest that shows 13 cards side by side. */
 export function cardWidths(width: number): { hand: number; table: number } {
-  const table = width < 440 ? 84 : 110;
-  if (width < 676) return { hand: Math.min(72, Math.max(56, width - 12 * MIN_TARGET)), table };
+  if (width < 676) {
+    return { hand: Math.min(72, Math.max(56, width - 12 * MIN_TARGET)), table: 84 };
+  }
   const thirteenFit = Math.floor((width - 12 * RANK_GAP) / 13);
-  return { hand: Math.min(100, Math.max(76, thirteenFit)), table };
+  return { hand: Math.min(100, Math.max(76, thirteenFit)), table: 110 };
+}
+
+/** Above the hand for a selected card, and below for the dot of a playable one (see .hand). */
+const LIFT_ROOM = 32;
+
+/**
+ * Card sizes in a running game, where the layout gives a height as well. On wide screens the cards
+ * of a full hand overlap by almost half, to be larger than side by side.
+ */
+export function tableCardWidths(width: number, height: number): { hand: number; played: number } {
+  const hand = width < 676 ? cardWidths(width).hand : width / 7.6;
+  return {
+    hand: Math.floor(Math.min(hand, (height - LIFT_ROOM) / CARD_RATIO)),
+    played: Math.floor(Math.min(width * 0.4, height / CARD_RATIO)),
+  };
 }
 
 export interface PlacedCard {

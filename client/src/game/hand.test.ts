@@ -5,6 +5,7 @@ import { translate, type MessageKey, type Params } from "../i18n";
 import {
   cardFile,
   cardWidths,
+  tableCardWidths,
   isLegalSelection,
   opponentsLeftToRight,
   placeCards,
@@ -79,6 +80,8 @@ describe("cardFile", () => {
   });
 });
 
+const FULL = "3S 4S 5S 6S 7S 8S 9S 10S JS QS KS AS 2S".split(" ");
+
 describe("cardWidths", () => {
   // The container is the screen minus the 24px page padding.
   it.each([
@@ -94,6 +97,26 @@ describe("cardWidths", () => {
     const { hand } = cardWidths(1320);
     expect(13 * hand + 12 * 8).toBeLessThanOrEqual(1320);
     expect(hand).toBeGreaterThan(90);
+  });
+});
+
+describe("tableCardWidths", () => {
+  it("keeps the hand of a phone and grows with a computer's window", () => {
+    expect(tableCardWidths(371, 135).hand).toBeLessThanOrEqual(72);
+    const small = tableCardWidths(730, 220).hand;
+    const large = tableCardWidths(1500, 340).hand;
+    expect(large).toBeGreaterThan(small * 1.8);
+  });
+
+  it("fills tall phones with the played cards, but never outgrows the height", () => {
+    expect(tableCardWidths(382, 270).played).toBeGreaterThan(140);
+    expect(tableCardWidths(382, 90).played).toBe(60);
+  });
+
+  it("shows at least half of every card of a full hand on wide screens", () => {
+    const { hand } = tableCardWidths(1050, 1000);
+    const placed = placeCards(sortHand(cards(...FULL)), 1050, hand);
+    for (const { offset } of placed.slice(1)) expect(hand + offset).toBeGreaterThan(hand / 2);
   });
 });
 
