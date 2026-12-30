@@ -1,10 +1,13 @@
 import { cardValue, type Card } from "@tien-len/rules";
 import { useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
-import { cardWidths, placeCards } from "../game/hand";
+import { CARD_RATIO, cardWidths, placeCards } from "../game/hand";
 import { useI18n } from "../i18nContext";
 import { HandCard } from "./Cards";
 import { useStage } from "./Stage";
 import { useWidth } from "./useWidth";
+
+/** Above the cards for a selected one, and below for the dot of a playable one (see .hand). */
+const LIFT_ROOM = 32;
 
 interface Props {
   /** Sorted low to high. */
@@ -15,18 +18,21 @@ interface Props {
   /** Cards to point out as a suggestion. */
   hinted?: readonly Card[];
   onToggle(card: Card): void;
+  /** The cards also shrink to the height the layout gives them. */
+  fit?: boolean;
 }
 
 /** One row of cards. Tap toggles a card; swiping toggles every card the finger passes, once. */
-export function Hand({ hand, selected, playable, requiredCard, hinted, onToggle }: Props) {
+export function Hand({ hand, selected, playable, requiredCard, hinted, onToggle, fit }: Props) {
   const { t } = useI18n();
   const { rotated } = useStage();
-  const [ref, width] = useWidth();
+  const [ref, width, height] = useWidth();
   const [touched, setTouched] = useState<number | null>(null);
   const swipe = useRef<{ index: number; done: Set<number> } | null>(null);
   /** The pointer already toggled the card, so the click that follows must not. */
   const skipClick = useRef(false);
-  const cardWidth = cardWidths(width).hand;
+  const widest = cardWidths(width).hand;
+  const cardWidth = fit ? Math.min(widest, Math.floor((height - LIFT_ROOM) / CARD_RATIO)) : widest;
 
   /** By position, not by event target: a touch keeps reporting the card it started on. */
   function indexAt(event: PointerEvent): number {

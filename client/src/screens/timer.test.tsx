@@ -83,9 +83,9 @@ const count = (container: HTMLElement, text: string) =>
   [...container.querySelectorAll('[role="status"]')].filter((e) => e.textContent === text).length;
 
 describe("the countdown", () => {
-  it("counts down in seconds next to Your turn, from when the state arrived", () => {
+  it("counts down in the ring around me on my turn, from when the state arrived", () => {
     table(view());
-    expect(clock()!.closest(".felt")).not.toBeNull();
+    expect(clock()!.closest(".me")).not.toBeNull();
     expect(clock()!.textContent).toBe("30");
     wait(12_000);
     expect(clock()!.textContent).toBe("18");
@@ -107,12 +107,20 @@ describe("the countdown", () => {
     expect(clock()!.querySelector("svg")).not.toBeNull();
   });
 
-  it("keeps its place while there is nothing to count", () => {
-    const { container, next } = table(view({ whoseTurn: 1 }));
-    const places = () => container.querySelectorAll(".turn-time, .opponent-time").length;
-    expect(places()).toBe(3);
-    next(view({ whoseTurn: 2 }));
-    expect(places()).toBe(3);
+  it("empties the ring as time runs out", () => {
+    const { container } = table(view());
+    const ring = () => container.querySelector<SVGElement>(".me .ring-time")!.style;
+    expect(Number(ring().strokeDashoffset)).toBeCloseTo(0);
+    wait(12_000);
+    expect(Number(ring().strokeDashoffset)).toBeCloseTo(0.4);
+  });
+
+  it("is a full ring without a number when the turn has no time", () => {
+    const { container } = table(view({ whoseTurn: 1, clock: null, turnSeconds: null }));
+    expect(clock()).toBeNull();
+    const rings = [...container.querySelectorAll(".ring-time")];
+    expect(rings).toHaveLength(1);
+    expect(rings[0]!.closest(".opponent")!.textContent).toContain("An");
   });
 
   it("is not shown while the state may be out of date", () => {
@@ -241,9 +249,9 @@ describe("pause", () => {
     const paused = view({ pause: { seat: 1, remainingMs: 272_000 } });
     const { container, pause } = table(paused);
     expect(screen.getByText("Paused by An")).toBeTruthy();
-    expect(container.querySelector(".turn-time")!.textContent).toBe("Resumes in 4:32");
+    expect(container.querySelector(".pause-time")!.textContent).toBe("Resumes in 4:32");
     wait(3000);
-    expect(container.querySelector(".turn-time")!.textContent).toBe("Resumes in 4:29");
+    expect(container.querySelector(".pause-time")!.textContent).toBe("Resumes in 4:29");
     fireEvent.click(button("9 of hearts"));
     expect(button("9 of hearts").getAttribute("aria-pressed")).toBe("true");
     expect(button("Play").disabled).toBe(true);
@@ -302,11 +310,10 @@ describe("pause", () => {
   });
 
   it("works without a turn timer", () => {
-    const { container, pause } = table(view({ turnSeconds: null, clock: null }));
+    const { pause } = table(view({ turnSeconds: null, clock: null }));
     expect(clock()).toBeNull();
     fireEvent.click(button("Pause"));
     expect(pause).toHaveBeenCalled();
-    expect(container.querySelector(".opponent-time")).toBeNull();
   });
 
   it("practice has neither", () => {

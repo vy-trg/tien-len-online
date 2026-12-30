@@ -19,7 +19,7 @@ export function positionOf(seat: number, me: number, players: number): Position 
 const LARGEST = 30;
 const SMALLEST = 16;
 const CARD_RATIO = 1.4;
-const PLAY_GAP = 0.4;
+const PLAY_GAP = 0.3;
 const ROW_GAP = 4;
 
 function fits(plays: readonly number[], cardWidth: number, width: number, height: number) {

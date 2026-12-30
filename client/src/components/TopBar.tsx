@@ -1,24 +1,19 @@
-import type { MouseEvent, ReactNode } from "react";
+import type { MouseEvent } from "react";
 import { useI18n } from "../i18nContext";
 import { LanguageToggle } from "./Common";
-import { PauseButton, type PauseControl } from "./PauseButton";
 
 interface Props {
   onHome(event: MouseEvent<HTMLElement>): void;
   /** Shows the ? button. */
   onRules?(event: MouseEvent<HTMLElement>): void;
-  /** Only at a table with other people. */
-  pause?: PauseControl;
-  /** The viewer's points in a match, which have no other place at the table. */
-  me?: ReactNode;
   /** The first button goes back to the room instead of Home. */
   toRoom?: boolean;
 }
 
-export function TopBar({ onHome, onRules, pause, me, toRoom }: Props) {
+export function TopBar({ onHome, onRules, toRoom }: Props) {
   const { t } = useI18n();
   return (
-    <div className="top-bar" data-full={pause ? true : undefined}>
+    <div className="top-bar">
       <button type="button" className="bar-button home-button" onClick={onHome}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path
@@ -29,9 +24,7 @@ export function TopBar({ onHome, onRules, pause, me, toRoom }: Props) {
         </svg>
         <span>{t(toRoom ? "nav.room" : "nav.home")}</span>
       </button>
-      {me}
       <div className="top-bar-tools">
-        {pause && <PauseButton {...pause} />}
         {onRules && (
           <button
             type="button"
