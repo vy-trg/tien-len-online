@@ -112,14 +112,31 @@ it("leaves the lobby and its full rules upright", () => {
   expect(stage()).toBeNull();
 });
 
-it("shows a lost connection on the felt, away from the hand, the hint, the rings and buttons", () => {
+it("shows a lost connection in the place of the hint, and says it to screen readers", async () => {
   const { socket, next } = open(view());
+  expect(document.querySelector<HTMLElement>(".selection")!.hidden).toBe(false);
   act(() => socket.dropNow());
-  expect(document.querySelector(".felt .banner")).not.toBeNull();
+  const note = screen.getByText("Reconnecting…");
+  expect(note.closest(".message")).not.toBeNull();
+  expect(note.getAttribute("role")).toBe("status");
+  expect(document.querySelector<HTMLElement>(".selection")!.hidden).toBe(true);
+  expect(document.querySelector(".felt")!.contains(note)).toBe(false);
   act(() => socket.connectNow());
+  expect((await screen.findByText("Reconnected")).closest(".message")).not.toBeNull();
   next(finished);
   act(() => socket.dropNow());
   const banner = document.querySelector(".banner")!;
   expect(banner.closest(".results")).not.toBeNull();
   expect(banner.closest(".results-body, .actions, .top-bar")).toBeNull();
+});
+
+it("offers to take the seat back in the place of Pass and Play", () => {
+  const { socket } = open(view());
+  act(() => socket.dropNow("io server disconnect"));
+  const button = screen.getByRole("button", { name: "Reconnect here" });
+  expect(button.closest(".buttons")).not.toBeNull();
+  expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
+  const calls = socket.connectCalls;
+  fireEvent.click(button);
+  expect(socket.connectCalls).toBeGreaterThan(calls);
 });

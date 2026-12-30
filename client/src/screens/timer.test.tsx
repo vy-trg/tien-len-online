@@ -248,7 +248,12 @@ describe("pause", () => {
   it("shows the others who paused and for how long; they can select but not play", () => {
     const paused = view({ pause: { seat: 1, remainingMs: 272_000 } });
     const { container, pause } = table(paused);
-    expect(screen.getByText("Paused by An")).toBeTruthy();
+    // In the place of the hint, not over the cards on the table.
+    const note = screen.getByText("Paused by An");
+    expect(note.closest(".message")).not.toBeNull();
+    expect(note.getAttribute("role")).toBe("status");
+    expect(note.closest(".sr-only")).toBeNull();
+    expect(container.querySelector<HTMLElement>(".selection")!.hidden).toBe(true);
     expect(container.querySelector(".pause-time")!.textContent).toBe("Resumes in 4:32");
     wait(3000);
     expect(container.querySelector(".pause-time")!.textContent).toBe("Resumes in 4:29");

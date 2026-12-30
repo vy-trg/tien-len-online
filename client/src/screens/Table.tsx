@@ -1,7 +1,7 @@
 import { cardValue, classify, isChop, type Card } from "@tien-len/rules";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { TableCard } from "../components/Cards";
-import { ErrorLine } from "../components/Common";
+import { ErrorLine, Toast } from "../components/Common";
 import { EarlierPlays } from "../components/EarlierPlays";
 import { Hand } from "../components/Hand";
 import { leaveCase, useLeaveDialog } from "../components/Leave";
@@ -86,7 +86,7 @@ export function Table({
   practice,
 }: Props) {
   const { t } = useI18n();
-  const { layout, notices } = useStage();
+  const { layout, connection, toast } = useStage();
   const leaving = useLeaveDialog(
     practice ? "practice" : leaveCase(view),
     () => (practice ? practice.onHome() : leave?.()),
@@ -163,6 +163,7 @@ export function Table({
 
   const showError = error !== null && !seenError;
   const paused = view.pause;
+  const showToast = toast !== null && !connection && !paused && !showError;
   const myPause = paused?.seat === view.seat;
   const statusText = !paused
     ? turnText
@@ -231,23 +232,32 @@ export function Table({
               : t("table.emptyOther", { name: name(view.whoseTurn ?? view.seat) })}
           </p>
         )}
-        {/* On top of the table, so that nothing moves. */}
-        <div className="felt-notes">
-          {/* Whose turn it is shows in the rings; a pause has no other place. */}
-          <div className={paused ? "pause-note" : "sr-only"}>
-            <p role="status">{statusText}</p>
-            {pauseTime}
-          </div>
-          {notices}
-        </div>
       </section>
 
       {me && <MySeat player={me} view={view} clockFrom={clockFrom} />}
 
-      {/* One place of a fixed height for both, so that the cards below never move. */}
+      {/* One place of a fixed height for all of it, so that nothing moves and no card is covered. */}
       <div className="message">
-        {showError && <ErrorLine code={error} />}
-        <p className="selection" aria-live="polite" hidden={showError}>
+        {/* These two are always there: screen readers only read changes of what they know. */}
+        <div className={connection ? "note" : "sr-only"} data-warn>
+          <p role="status">{connection?.text}</p>
+        </div>
+        <div className={paused && !connection ? "note" : "sr-only"}>
+          {/* Whose turn it is shows in the rings; a pause has no other place. */}
+          <p role="status">{statusText}</p>
+          {pauseTime}
+        </div>
+        {showError && !connection && !paused && <ErrorLine code={error} />}
+        {toast && (
+          <div className={showToast ? "note" : "sr-only"}>
+            <Toast>{toast}</Toast>
+          </div>
+        )}
+        <p
+          className="selection"
+          aria-live="polite"
+          hidden={connection !== null || paused !== null || showError || showToast}
+        >
           {autoNote && place === 0 ? (
             autoNote
           ) : place > 0 ? (
@@ -275,12 +285,17 @@ export function Table({
 
       {/* Always there, so that the cards stay where they are. */}
       <div className="buttons">
-        {myPause && (
+        {connection?.onReconnect && (
+          <button type="button" className="btn btn-primary big" onClick={connection.onReconnect}>
+            {t("banner.reconnect")}
+          </button>
+        )}
+        {myPause && !connection?.onReconnect && (
           <button type="button" className="btn btn-primary big" onClick={resume}>
             {t("pause.resume")}
           </button>
         )}
-        {place === 0 && !myPause && (
+        {place === 0 && !myPause && !connection?.onReconnect && (
           <>
             {practice && (
               <button

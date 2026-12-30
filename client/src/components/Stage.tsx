@@ -5,14 +5,20 @@ import {
   type Direction,
   type TableDirection,
 } from "../game/direction";
+import { ConnectionBanner, Toast, type Connection } from "./Common";
 import { readStorage, writeStorage } from "../storage";
 
 const KEY = "tienlen.direction";
 
-interface StageValue extends TableDirection {
+interface Notices {
+  connection: Connection | null;
+  /** News for a moment. */
+  toast: string | null;
+}
+
+/** Each screen puts the notices where they cover nothing important. */
+interface StageValue extends TableDirection, Notices {
   toggle(): void;
-  /** The connection banner and toasts. The screen puts them where they cover nothing important. */
-  notices: ReactNode;
 }
 
 export const StageContext = createContext<StageValue>({
@@ -20,10 +26,22 @@ export const StageContext = createContext<StageValue>({
   rotated: false,
   canSwitch: false,
   toggle: () => undefined,
-  notices: null,
+  connection: null,
+  toast: null,
 });
 
 export const useStage = () => useContext(StageContext);
+
+/** For screens without a place of their own for them. */
+export function Notices() {
+  const { connection, toast } = useStage();
+  return (
+    <>
+      <ConnectionBanner connection={connection} />
+      {toast && <Toast>{toast}</Toast>}
+    </>
+  );
+}
 
 const readDevice = (): Device => ({
   touch: typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches,
@@ -32,7 +50,7 @@ const readDevice = (): Device => ({
 });
 
 /** The whole screen for the table and everything opened from it, turned if needed. */
-export function Stage({ notices, children }: { notices?: ReactNode; children: ReactNode }) {
+export function Stage({ connection, toast, children }: Notices & { children: ReactNode }) {
   const [device, setDevice] = useState(readDevice);
   const [saved, setSaved] = useState<Direction>(() =>
     readStorage(KEY) === "portrait" ? "portrait" : "landscape",
@@ -52,7 +70,7 @@ export function Stage({ notices, children }: { notices?: ReactNode; children: Re
   }
 
   return (
-    <StageContext value={{ ...direction, toggle, notices }}>
+    <StageContext value={{ ...direction, toggle, connection, toast }}>
       <div
         className="stage"
         data-layout={direction.layout}
