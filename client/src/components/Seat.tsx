@@ -17,7 +17,11 @@ interface SeatProps {
 function Avatar({ player, view, clockFrom = null }: SeatProps) {
   const turn = view.whoseTurn === player.seat;
   return (
-    <span className="avatar" data-low={player.cardCount === 1 || undefined}>
+    <span
+      className="avatar"
+      data-low={player.cardCount === 1 || undefined}
+      data-turn={turn || undefined}
+    >
       {turn && view.clock && clockFrom !== null ? (
         <RingClock clock={view.clock} from={view.pause ? null : clockFrom} />
       ) : (
