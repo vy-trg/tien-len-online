@@ -74,6 +74,14 @@ The server decides both; the phone only shows them.
 - **A pause is only in memory.** A restart ends it and resets the number of pauses used.
 - **Rollback:** a server version from before the timer cannot replay a log with a `TimerSet` event. It skips those rooms on startup; other rooms are fine.
 
+## The table
+Your own seat is at the bottom, the next player in turn on your right. With two players the other one is at the top; with three they are left and right. A player who leaves keeps the seat, marked "Left", until the game ends.
+
+- **Direction:** the table is landscape. On a phone held upright, CSS turns it a quarter clockwise. A button switches that phone to portrait and back; the choice stays on the phone. A phone held sideways is always landscape and has no button. Tablets (touch screens with a shorter side of 600px or more) follow how they are held. Computers are always landscape.
+- **One `Stage` component** turns the table and everything opened from it: dialogs, the rules, toasts and the results. Home, the lobby and the tutorial stay upright. Styles on the stage use container units (`cqw`, `cqh`), because viewport units and media queries do not know about the turn.
+- **Earlier plays of the round** stay on the table, small and without names, until the round ends. The server sends only those (`round` in the state), never a list of all played cards. If they do not fit even at the smallest size, the oldest are left out.
+- **Nothing moves during a game:** the hint line, the seats and the buttons have fixed places, and a lost connection or a pause is shown over the felt.
+
 ## Leaving
 Home always offers a way out. It is final: the seat token stops working at once, and nobody plays for the player who left.
 
