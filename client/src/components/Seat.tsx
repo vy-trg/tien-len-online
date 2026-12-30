@@ -63,6 +63,15 @@ function Opponent({ player, view, clockFrom }: SeatProps) {
   const { t } = useI18n();
   const { seat, cardCount, left, bot, difficulty } = player;
   const low = cardCount === 1;
+  const level = bot && t("badge.botLevel", { level: t(`bot.${difficulty ?? "easy"}`) });
+  /** Every status this player can get during a game. */
+  const possible = [
+    t("badge.disconnected"),
+    t("badge.finished"),
+    t("table.oneCardLeft"),
+    t("badge.passed"),
+    ...(level ? [level] : []),
+  ];
   // The most important first: only that one is visible, there is no room for more.
   const statuses = left
     ? [t("badge.left")]
@@ -71,7 +80,7 @@ function Opponent({ player, view, clockFrom }: SeatProps) {
         view.finishOrder.includes(seat) && t("badge.finished"),
         low && t("table.oneCardLeft"),
         view.passed.includes(seat) && t("badge.passed"),
-        bot && t("badge.botLevel", { level: t(`bot.${difficulty ?? "easy"}`) }),
+        level,
       ].filter((status) => status !== false);
   const [status, ...others] = statuses;
   if (cardCount > 1) others.unshift(t("table.cardsMany", { count: cardCount }));
@@ -97,6 +106,12 @@ function Opponent({ player, view, clockFrom }: SeatProps) {
           </svg>
         )}
         {status}
+      </span>
+      {/* Takes the width of the longest status, for the cards next to it at the top. */}
+      <span className="status-room" aria-hidden="true">
+        {possible.map((text) => (
+          <span key={text} data-text={text} data-icon={text === t("table.oneCardLeft")} />
+        ))}
       </span>
       {others.length > 0 && <span className="sr-only">{others.join(", ")}</span>}
     </li>

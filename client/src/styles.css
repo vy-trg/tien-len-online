@@ -1059,6 +1059,10 @@ input[aria-invalid="true"] {
 }
 
 .opponent[data-low] .player-status {
+.status-room {
+  display: none;
+}
+
   color: var(--danger);
   font-weight: 700;
 }
@@ -1655,16 +1659,36 @@ html:has(.stage) {
   .opponent[data-at="top"] {
     display: grid;
     grid-area: bar;
-    grid-template: "avatar name fan" auto "avatar status fan" auto / auto minmax(0, 1fr) var(
-        --fan-w
-      );
-    gap: 0 0.6rem;
+    grid-template: "avatar name fan" auto "avatar status fan" auto / auto minmax(0, auto) auto;
+    /* The gap has room for the warning beside the ring. */
+    gap: 0 calc(var(--avatar) * 0.5);
     align-content: center;
     align-items: center;
-    /* A fixed width: another status must not move the circle. */
-    width: min(100% - 19.5rem, 24rem);
+    max-width: calc(100% - 19.5rem);
+    .status-room {
+      display: grid;
+      grid-area: status;
+      height: 0;
+      overflow: hidden;
+      font-size: 0.75rem;
+      visibility: hidden;
+      white-space: nowrap;
+    }
+
+    .status-room > *::before {
+      content: attr(data-text);
+    }
+
+    /* The icon and its gap. */
+    .status-room > [data-icon="true"] {
+      padding-left: 1.075rem;
+      font-weight: 700;
+    }
+
     text-align: left;
 
+      width: var(--fan-w);
+      margin-left: calc(var(--avatar) * -0.5 + 0.4rem);
     .avatar {
       grid-area: avatar;
     }

@@ -891,6 +891,16 @@ describe("Table", () => {
       expect(opponents().at(-1)?.textContent).toContain(`P${count - 1}`);
     });
 
+    it("keep room for every status they can get, so that the cards beside it never move", () => {
+      const players = [player(0), player(1, { bot: true, difficulty: "easy" }), player(2)];
+      show(<Table {...props(view({ players }))} />);
+      const room = (name: string) =>
+        [...seatOf(name).querySelectorAll<HTMLElement>("[data-text]")].map((e) => e.dataset.text);
+      const always = ["Disconnected", "Out of cards", "1 card left!", "Passed"];
+      expect(room("P2")).toEqual(always);
+      expect(room("P1")).toEqual([...always, "Bot · Easy"]);
+    });
+
     it("stay in place when a player leaves", () => {
       const players = [player(0), player(1), player(2, { left: true, cardCount: 0 }), player(3)];
       show(<Table {...props(view({ players }))} />);
