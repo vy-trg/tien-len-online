@@ -1,6 +1,7 @@
 import { isGameOver, type RandomInt } from "@tien-len/rules";
 import { useEffect, useState } from "react";
 import { QuickRules } from "../components/QuickRules";
+import { useStage } from "../components/Stage";
 import { TopBar } from "../components/TopBar";
 import { localView, MY_SEAT, type LocalAction } from "../game/localView";
 import { act, botAct, browserRandomInt, startPractice, suggest } from "../game/practice";
@@ -18,6 +19,7 @@ interface Props {
 /** A game against three easy bots that runs entirely in the browser. */
 export function Practice({ onHome, onFullRules, rand = browserRandomInt }: Props) {
   const { t } = useI18n();
+  const { layout } = useStage();
   const [practice, setPractice] = useState(() => startPractice(rand));
   const [rulesOpener, setRulesOpener] = useState<HTMLElement | null>(null);
   const { game } = practice;
@@ -52,23 +54,25 @@ export function Practice({ onHome, onFullRules, rand = browserRandomInt }: Props
 
   const place = game.finished.indexOf(MY_SEAT) + 1;
   return (
-    <main className="screen results">
+    <main className="screen results" data-layout={layout}>
       <TopBar onHome={onHome} onRules={(e) => setRulesOpener(e.currentTarget)} />
-      <header>
-        <h1 className="label">{t("results.title")}</h1>
-        <p className="result-message">
-          {t(`results.message.${place === game.seats ? "last" : place}` as MessageKey)}
-        </p>
-      </header>
-      <ol className="podium">
-        {game.finished.map((seat, i) => (
-          <li key={seat} className="podium-row" data-me={seat === MY_SEAT || undefined}>
-            <span className="place">{t(`results.place.${i + 1}` as MessageKey)}</span>
-            <span className="seat-name">{view.players[seat]?.name}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="hint">{t("practice.notScored")}</p>
+      <div className="results-body" tabIndex={0} role="region" aria-label={t("results.title")}>
+        <header>
+          <h1 className="label">{t("results.title")}</h1>
+          <p className="result-message">
+            {t(`results.message.${place === game.seats ? "last" : place}` as MessageKey)}
+          </p>
+        </header>
+        <ol className="podium">
+          {game.finished.map((seat, i) => (
+            <li key={seat} className="podium-row" data-me={seat === MY_SEAT || undefined}>
+              <span className="place">{t(`results.place.${i + 1}` as MessageKey)}</span>
+              <span className="seat-name">{view.players[seat]?.name}</span>
+            </li>
+          ))}
+        </ol>
+        <p className="hint">{t("practice.notScored")}</p>
+      </div>
       <div className="actions">
         <button
           type="button"

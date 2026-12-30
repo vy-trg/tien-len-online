@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Figure } from "../components/Figure";
+import { useStage } from "../components/Stage";
 import { TopBar } from "../components/TopBar";
 import { shortCard } from "../game/hand";
 import { BEAT_EXAMPLES, CHOP_EXAMPLES, COMBO_EXAMPLES, type Example } from "../game/rulesExamples";
@@ -17,6 +18,7 @@ interface Props {
 
 export function Rules({ onHome, onTutorial, inRoom }: Props) {
   const { t } = useI18n();
+  const { notices } = useStage();
 
   /** "Pair: 7♠ 7♥" */
   const describe = ({ type, cards }: Example) =>
@@ -87,6 +89,7 @@ export function Rules({ onHome, onTutorial, inRoom }: Props) {
           {t("home.tutorial")}
         </button>
       )}
+      {notices}
     </main>
   );
 }

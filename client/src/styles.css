@@ -17,6 +17,10 @@
   --warn-bg: #fdecc8;
   --focus: #0b57d0;
   --radius: 14px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
   --font: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
@@ -93,8 +97,8 @@ h2 {
   max-width: 30rem;
   min-height: 100dvh;
   margin: 0 auto;
-  padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right))
-    max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+  padding: max(0.75rem, var(--safe-top)) max(0.75rem, var(--safe-right))
+    max(0.75rem, var(--safe-bottom)) max(0.75rem, var(--safe-left));
 }
 
 .top-bar {
@@ -465,25 +469,6 @@ input[aria-invalid="true"] {
   white-space: nowrap;
 }
 
-.label-short {
-  display: none;
-}
-
-@media (max-width: 359px) {
-  .label-full {
-    display: none;
-  }
-
-  .label-short {
-    display: inline;
-  }
-}
-
-.opponent .badge {
-  padding: 0.1rem 0.4rem;
-  font-size: 0.6875rem;
-}
-
 .badge-accent {
   background: var(--accent);
   color: var(--accent-ink);
@@ -699,7 +684,7 @@ input[aria-invalid="true"] {
 
 @keyframes fall {
   to {
-    transform: translate(var(--drift), 105vh) rotate(720deg);
+    transform: translate(var(--drift), 105cqh) rotate(720deg);
   }
 }
 
@@ -746,7 +731,7 @@ input[aria-invalid="true"] {
 .sheet {
   gap: 0;
   width: 100%;
-  max-height: 88dvh;
+  max-height: 88cqh;
   padding: 0;
   overflow: hidden;
   border-radius: var(--radius) var(--radius) 0 0;
@@ -827,7 +812,7 @@ input[aria-invalid="true"] {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
-  padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom));
+  padding: 1rem 1rem max(1rem, var(--safe-bottom));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -922,64 +907,144 @@ input[aria-invalid="true"] {
   max-width: 84rem;
 }
 
+/* ---------- players around the table ---------- */
+
 .opponents {
   display: flex;
+  justify-content: space-around;
   gap: 0.4rem;
 }
 
-.opponent {
+.player {
+  --avatar: 3rem;
+  --back-w: 1.1rem;
+  /* Thirteen cards are as wide as this. */
+  --fan-w: 5rem;
+
   display: flex;
-  flex: 1;
   flex-direction: column;
+  align-items: center;
   gap: 0.15rem;
   min-width: 0;
-  padding: 0.3rem 0.5rem;
-  border: 2px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
+  max-width: 100%;
   font-size: 0.875rem;
+  line-height: 1.2;
+  text-align: center;
 }
 
-.opponent[data-turn] {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent);
+.avatar {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--avatar);
+  height: var(--avatar);
+  border: calc(var(--avatar) * 0.09) solid var(--line);
+  border-radius: 50%;
+  background: var(--felt);
+  box-shadow: inset 0 0 0 2px var(--bg);
+  color: var(--felt-ink);
+  font-size: calc(var(--avatar) * 0.38);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
 }
 
-.opponent[data-low] {
-  border-color: var(--danger);
-  background: var(--danger-bg);
+.avatar[data-low] {
+  background: #8a2432;
+  color: #fff;
 }
 
-.opponent[data-low] .opponent-count {
+.player[data-left] {
+  opacity: 0.6;
+}
+
+/* Exactly over the border of the circle. */
+.ring {
+  position: absolute;
+  inset: calc(var(--avatar) * -0.09);
+  transform: rotate(-90deg);
+}
+
+.ring-time {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4.5;
+  stroke-dasharray: 1;
+  transition: stroke-dashoffset 0.25s linear;
+}
+
+.ring-clock[data-urgent] {
+  font-weight: 900;
+}
+
+.ring-clock[data-urgent] .ring-time {
+  stroke-width: 7;
+}
+
+.ring-warning {
+  position: absolute;
+  top: calc(var(--avatar) * -0.12);
+  right: calc(var(--avatar) * -0.16);
+  display: none;
+  width: calc(var(--avatar) * 0.42);
+  fill: var(--accent);
+  fill-rule: evenodd;
+  stroke: var(--bg);
+  stroke-width: 1.5;
+}
+
+.ring-clock[data-urgent] .ring-warning {
+  display: block;
+}
+
+.player-name {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The places of the cards and the status stay when they are empty. */
+.fan {
+  display: flex;
+  height: calc(var(--back-w) * 1.4);
+}
+
+.card-back {
+  flex: none;
+  width: var(--back-w);
+  border: 1px solid var(--felt-ink);
+  border-radius: 3px;
+  background: var(--felt);
+  box-shadow: 0 0 0 1px var(--felt-deep);
+}
+
+.card-back + .card-back {
+  margin-left: calc((var(--fan-w) - var(--back-w)) / 12 - var(--back-w));
+}
+
+.player-status {
+  display: flex;
+  align-items: center;
   gap: 0.2rem;
+  height: 1.2em;
+  color: var(--muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.opponent[data-low] .player-status {
   color: var(--danger);
   font-weight: 700;
 }
 
 .low-icon {
   flex: none;
-  width: 1rem;
-  height: 1rem;
+  width: 0.875rem;
+  height: 0.875rem;
   fill: currentColor;
   fill-rule: evenodd;
   animation: low-pop 0.5s ease-out;
-}
-
-/* Three boxes side by side leave little room for the warning. */
-@media (max-width: 359px) {
-  .opponent {
-    padding-inline: 0.35rem;
-  }
-
-  .opponent[data-low] .opponent-count {
-    gap: 0.15rem;
-    font-size: 0.75rem;
-  }
-
-  .low-icon {
-    width: 0.875rem;
-    height: 0.875rem;
-  }
 }
 
 @keyframes low-pop {
@@ -988,39 +1053,15 @@ input[aria-invalid="true"] {
   }
 }
 
-.opponent-name {
-  overflow: hidden;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* A name with the points of a match behind it. */
 .named-points {
   display: flex;
   align-items: center;
   gap: 0.3rem;
   min-width: 0;
-}
-
-/* The own points share the top bar: on phones Home keeps only its icon to make room. */
-@media (max-width: 30rem) {
-  .top-bar:has(.named-points) .home-button span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
-
-@media (max-width: 359px) {
-  .top-bar .named-points {
-    flex-direction: column;
-    gap: 0.1rem;
-    font-size: 0.75rem;
-    line-height: 1.2;
-  }
+  max-width: 100%;
+  /* The height with points, so that nothing moves when a match starts. */
+  min-height: 1.2rem;
 }
 
 .match-points {
@@ -1035,35 +1076,6 @@ input[aria-invalid="true"] {
   font-weight: 800;
   line-height: 1.2rem;
   text-align: center;
-}
-
-.opponent-count {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  /* The height of a card back, which the one-card warning replaces. */
-  min-height: 1.4rem;
-  font-size: 0.8125rem;
-  white-space: nowrap;
-}
-
-.badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  min-height: 1.2rem;
-}
-
-.card-back {
-  flex: none;
-  width: 1rem;
-  height: 1.4rem;
-  border: 2px solid var(--felt-ink);
-  border-radius: 3px;
-  background:
-    repeating-linear-gradient(45deg, transparent 0 3px, rgb(255 255 255 / 0.25) 3px 4px),
-    var(--felt);
-  box-shadow: 0 0 0 1px var(--felt-deep);
 }
 
 .felt {
@@ -1081,41 +1093,7 @@ input[aria-invalid="true"] {
   text-align: center;
 }
 
-.turn {
-  font-size: 1.25rem;
-  font-weight: 800;
-}
-
-.turn[data-mine] {
-  padding: 0.15rem 0.9rem;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-.turn {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* ---------- turn time ---------- */
-
-.turn-time {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: min(100%, 14rem);
-  height: 1.5rem;
-  font-size: 1.125rem;
-}
-
-.opponent-time {
-  height: 1rem;
-  font-size: 0.8125rem;
-  line-height: 1rem;
-}
 
 .clock {
   display: flex;
@@ -1170,14 +1148,6 @@ input[aria-invalid="true"] {
   height: 0.7em;
 }
 
-.opponent .clock[data-urgent] {
-  color: var(--danger);
-}
-
-.felt .clock[data-urgent] {
-  color: var(--accent);
-}
-
 .pause-time {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1227,7 +1197,8 @@ input[aria-invalid="true"] {
 .hand {
   display: flex;
   justify-content: center;
-  padding: 1.25rem 0 0.75rem;
+  /* Hand.tsx counts on these 32px when it sizes the cards. */
+  padding: 18px 0 14px;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -1317,47 +1288,279 @@ input[aria-invalid="true"] {
   display: none;
 }
 
+/* ---------- the stage: the table and what is opened from it ---------- */
+
+/* The whole screen. It never scrolls; parts of a screen on it can. */
+.stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+  container: stage / size;
+}
+
+/* For a phone held upright: a quarter clockwise, so its top is at the right edge of the phone. */
+.stage[data-rotated] {
+  --safe-top: env(safe-area-inset-right, 0px);
+  --safe-right: env(safe-area-inset-bottom, 0px);
+  --safe-bottom: env(safe-area-inset-left, 0px);
+  --safe-left: env(safe-area-inset-top, 0px);
+
+  inset: 0 auto auto 0;
+  width: 100dvh;
+  height: 100dvw;
+  transform: translateX(100dvw) rotate(90deg);
+  transform-origin: 0 0;
+}
+
+html:has(.stage) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.stage > .screen {
+  height: 100cqh;
+  min-height: 0;
+}
+
+.stage .lang-toggle button {
+  min-height: 2.75rem;
+}
+
+.stage > .rules {
+  max-width: none;
+  padding-inline: max(0.75rem, var(--safe-left), var(--safe-right), (100cqw - 40rem) / 2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.stage > .rules > * {
+  flex: none;
+}
+
+.stage .rules > .banner {
+  top: auto;
+  bottom: 0;
+}
+
+.stage[data-layout="landscape"] .backdrop[data-sheet] {
+  place-items: center;
+  padding: 0.5rem;
+}
+
+.stage[data-layout="landscape"] .sheet {
+  width: min(100%, 40rem);
+  max-height: min(44rem, 100cqh - 1rem);
+  border-radius: var(--radius);
+  animation: none;
+}
+
 /* ---------- a running game ---------- */
 
-/* Exactly one screen high. The played cards take the space that is left, so nothing else moves. */
+.table-bar {
+  display: flex;
+  grid-area: bar;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.table-bar .bar-button {
+  border-width: 1px;
+}
+
+.table-bar .top-bar-tools {
+  gap: 0.4rem;
+}
+
+.direction-button {
+  gap: 0.3rem;
+  padding-inline: 0.4rem;
+  font-size: 0.875rem;
+}
+
+.language-button {
+  font-size: 0.9375rem;
+}
+
 .game-screen {
-  height: 100dvh;
-  min-height: 35rem;
+  display: grid;
+  gap: 0.35rem 0.6rem;
+  max-width: 84rem;
+}
+
+/* The seats are placed in the grid of the screen. */
+.game-screen .opponents {
+  display: contents;
+}
+
+.game-screen .opponent[data-at="left"] {
+  grid-area: left;
+}
+
+.game-screen .opponent[data-at="top"] {
+  grid-area: top;
+}
+
+.game-screen .opponent[data-at="right"] {
+  grid-area: right;
+}
+
+.game-screen .me {
+  grid-area: me;
 }
 
 .game-screen .felt {
-  flex: 1 1 0;
-  gap: 0.4rem;
+  position: relative;
+  display: grid;
+  grid-area: felt;
+  gap: 0.5rem;
+  min-width: 0;
   min-height: 0;
-  padding-block: 0.6rem;
+  padding: 0.5rem 0.9rem;
+  overflow: hidden;
+  background: var(--felt);
 }
 
-.turn-head {
+.earlier {
   display: flex;
-  flex: none;
+  flex-wrap: wrap;
+  grid-area: earlier;
+  align-content: center;
+  align-self: stretch;
+  gap: 4px calc(var(--mini-w) * 0.3);
+  min-width: 0;
+  min-height: 0;
+}
+
+.earlier-play {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.mini-card {
+  display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.4rem;
+  justify-content: center;
+  width: var(--mini-w);
+  height: calc(var(--mini-w) * 1.4);
+  border: 1px solid var(--felt-deep);
+  border-radius: 4px;
+  background: #dfe9e6;
+  color: #15211f;
+  font-size: calc(var(--mini-w) * 0.55);
+  line-height: 1.1;
+}
+
+.mini-card[data-red] {
+  color: #b3202a;
+}
+
+.mini-card i {
+  font-size: 0.9em;
+  font-style: normal;
+}
+
+.table-play {
+  display: flex;
+  grid-area: play;
+  align-self: stretch;
   width: 100%;
-}
-
-.game-screen .turn {
-  /* The same height with and without the pill of the own turn. */
-  padding-block: 0.15rem;
-}
-
-.game-screen .played {
-  flex: 1 1 0;
-  align-items: center;
+  min-width: 0;
   min-height: 0;
+  animation: play-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.game-screen .table-empty {
-  margin-block: auto;
+.table-play .played {
+  align-items: center;
+  min-width: 0;
+}
+
+.table-play[data-from="left"] {
+  --from: -60cqw, 0;
+}
+
+.table-play[data-from="right"] {
+  --from: 60cqw, 0;
+}
+
+.table-play[data-from="top"] {
+  --from: 0, -50cqh;
+}
+
+.table-play[data-from="me"] {
+  --from: 0, 50cqh;
+}
+
+@keyframes play-in {
+  from {
+    transform: translate(var(--from));
+  }
+}
+
+.chop {
+  grid-area: chop;
+  justify-self: start;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.table-empty {
+  grid-area: 1 / 1 / -1 / -1;
+  font-size: 0.9375rem;
+}
+
+/* Over the lower edge of the cards on the table; their corners stay visible. */
+.felt-notes {
+  position: absolute;
+  inset: auto 0.5rem 0.4rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.pause-note,
+.felt-notes .banner,
+.felt-notes .toast {
+  position: static;
+  width: auto;
+  max-width: 100%;
+  padding: 0.3rem 0.9rem;
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  transform: none;
+}
+
+.pause-note {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 0.6rem;
+  background: var(--bg);
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.felt-notes .toast {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.felt-notes .banner .btn {
+  min-height: 2.75rem;
 }
 
 .message {
-  height: 2.8rem;
+  grid-area: message;
+  height: 2.5rem;
+  font-size: 0.875rem;
+  line-height: 1.2;
 }
 
 .message .selection,
@@ -1367,7 +1570,7 @@ input[aria-invalid="true"] {
   justify-content: center;
   height: 100%;
   min-height: 0;
-  line-height: 1.35;
+  font-size: inherit;
 }
 
 .message .selection[hidden] {
@@ -1378,152 +1581,232 @@ input[aria-invalid="true"] {
   padding-block: 0;
 }
 
-/* One row; what does not fit wraps out of sight. The most important badge comes first. */
-.game-screen .badges {
-  height: 1.2rem;
-  overflow: hidden;
+.game-screen .hand {
+  grid-area: hand;
+  align-items: center;
+  height: var(--hand-h);
+  min-width: 0;
 }
 
-.game-screen .badges > * {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.game-screen .buttons {
+  grid-area: buttons;
 }
 
-@media (max-width: 40rem) {
-  /* The longest hints take three of these smaller lines. */
-  .message {
-    height: 3.2rem;
-  }
-
-  .message .selection,
-  .message .reason {
-    font-size: 0.875rem;
-    line-height: 1.2;
-  }
-
-  .game-screen .played-by {
-    min-height: 2.7em;
-    font-size: 0.875rem;
-    line-height: 1.35;
-  }
-
-  .game-screen .table-empty {
-    min-height: 0;
-  }
+.game-screen .btn.big {
+  min-height: 2.75rem;
+  padding: 0 0.4rem;
 }
 
-@media (max-width: 359px) {
-  .top-bar[data-full] .home-button span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
+/* The next player in turn is on the right, the one before me on the left. */
+.game-screen[data-layout="landscape"] {
+  --side: clamp(4.75rem, 13cqw, 8rem);
+  --hand-h: clamp(7rem, 36cqh, 11.25rem);
 
-  .top-bar[data-full] .home-button {
-    justify-content: center;
-  }
-}
+  grid-template:
+    "bar bar bar" auto
+    "left felt right" minmax(0, 1fr)
+    "message message message" auto
+    "me hand buttons" auto / var(--side) minmax(0, 1fr) max(var(--side), 6rem);
+  padding: max(0.4rem, var(--safe-top)) max(0.6rem, var(--safe-right))
+    max(0.4rem, var(--safe-bottom)) max(0.6rem, var(--safe-left));
 
-/* Small phones, such as 320x568. */
-@media (max-height: 40rem) {
-  .game-screen .dock {
-    gap: 0.35rem;
-  }
+  .player {
+    --avatar: clamp(2.5rem, 12.5cqh, 4.25rem);
+    --back-w: clamp(1rem, 5.6cqh, 1.8rem);
+    --fan-w: var(--side);
 
-  .game-screen .hand {
-    padding-top: 1rem;
-  }
-
-  .game-screen .btn.big {
-    min-height: 3rem;
-  }
-
-  .game-screen .felt {
-    padding-block: 0.4rem;
-  }
-
-  .turn-head {
-    flex-direction: row;
-    justify-content: center;
-    gap: 0.75rem;
-    height: 1.8rem;
-  }
-
-  .turn-head[data-paused] {
-    flex-direction: column;
-    gap: 0;
-    height: auto;
-  }
-
-  .game-screen .turn {
-    font-size: 1.0625rem;
-  }
-
-  .game-screen .turn-time {
-    flex: none;
-    width: auto;
-    font-size: 1rem;
-  }
-
-  .game-screen .turn-time .clock {
-    width: 8rem;
-  }
-
-  .game-screen .turn-time .pause-time {
-    font-size: 0.875rem;
-  }
-
-  .game-screen .turn-time:empty {
-    display: none;
-  }
-
-  /* The number shares the row of the badges, and the bar is the lower edge of the box. */
-  .game-screen .opponent {
-    position: relative;
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-content: start;
-  }
-
-  .game-screen .named-points,
-  .game-screen .opponent-count {
-    grid-column: 1 / -1;
-  }
-
-  .game-screen .opponent-time {
     align-self: center;
+    justify-self: center;
   }
 
-  .game-screen .badges {
-    grid-column: 2;
+  /* In the top bar, between the buttons: next to each other instead of below. */
+  .opponent[data-at="top"] {
+    display: grid;
+    grid-area: bar;
+    grid-template: "avatar name fan" auto "avatar status fan" auto / auto minmax(0, 1fr) var(
+        --fan-w
+      );
+    gap: 0 0.6rem;
+    align-content: center;
+    align-items: center;
+    /* A fixed width: another status must not move the circle. */
+    width: min(100% - 19.5rem, 24rem);
+    text-align: left;
+
+    .avatar {
+      grid-area: avatar;
+    }
+
+    .named-points {
+      grid-area: name;
+      align-self: end;
+    }
+
+    .player-status {
+      grid-area: status;
+      align-self: start;
+    }
+
+    .fan {
+      grid-area: fan;
+    }
   }
 
-  .game-screen .opponent-time:empty {
-    display: none;
+  .felt {
+    grid-template: "earlier play chop" minmax(0, 1fr) / 1fr 1.9fr 1fr;
   }
 
-  .game-screen .opponent-time:empty + .badges {
-    grid-column: 1 / -1;
+  .buttons {
+    flex-direction: column-reverse;
+    justify-content: center;
+    gap: 0.5rem;
   }
 
-  .game-screen .opponent-time .clock {
-    margin-right: 0.3rem;
+  .buttons .btn {
+    flex: none;
   }
 
-  .game-screen .opponent-time .clock-bar {
-    position: absolute;
-    right: 0.35rem;
-    bottom: 2px;
-    left: 0.35rem;
-    height: 3px;
+  .message {
+    height: 1.9rem;
+    font-size: 0.8125rem;
+    line-height: 1.15;
   }
 
-  .game-screen .opponent-time .clock[data-urgent] .clock-bar {
-    height: 4px;
+  .selection,
+  .reason {
+    text-align: center;
   }
+
+  /* Three buttons need the row of the hint as well. */
+  &[data-practice] {
+    grid-template-areas:
+      "bar bar bar"
+      "left felt right"
+      "message message buttons"
+      "me hand buttons";
+  }
+}
+
+.game-screen[data-layout="portrait"] {
+  --hand-h: clamp(7rem, 16cqh, 8.75rem);
+
+  grid-template:
+    "bar bar bar" auto
+    "left top right" auto
+    "felt felt felt" minmax(0, 1fr)
+    "me me me" auto
+    "message message message" auto
+    "hand hand hand" auto
+    "buttons buttons buttons" auto / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  padding: max(0.5rem, var(--safe-top)) max(0.6rem, var(--safe-right))
+    max(0.6rem, var(--safe-bottom)) max(0.6rem, var(--safe-left));
+
+  .player {
+    --avatar: clamp(2.5rem, 6.5cqh, 4.25rem);
+    --back-w: clamp(1rem, 2.8cqh, 1.8rem);
+    --fan-w: clamp(4.5rem, 24cqw, 8rem);
+  }
+
+  .opponent[data-at="left"],
+  .opponent[data-at="right"] {
+    margin-top: 0.6rem;
+  }
+
+  .me {
+    flex-direction: row;
+    justify-self: start;
+    gap: 0.6rem;
+  }
+
+  .felt {
+    grid-template:
+      "earlier" minmax(0, 1fr)
+      "play" minmax(0, 2.2fr) / minmax(0, 1fr);
+  }
+
+  .felt[data-chop] {
+    grid-template:
+      "earlier earlier" minmax(0, 1fr)
+      "play chop" minmax(0, 2.2fr) / minmax(0, 1fr) auto;
+  }
+
+  .buttons {
+    min-height: 2.75rem;
+  }
+}
+
+/* Wide enough for larger cards (see cardWidths). */
+@container stage (min-width: 44rem) {
+  .game-screen[data-layout="portrait"] {
+    --hand-h: 9.5rem;
+  }
+}
+
+/* ---------- results on the stage ---------- */
+
+/* Outside .results-body nothing scrolls away: Play Again is always there. */
+.stage > .results {
+  display: grid;
+  gap: 0.75rem 1.5rem;
+  max-width: 64rem;
+
+  .results-body {
+    display: flex;
+    flex-direction: column;
+    grid-area: body;
+    gap: 1rem;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .results-body > * {
+    flex: none;
+  }
+
+  .results-body:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .top-bar {
+    grid-area: bar;
+  }
+
+  > .banner {
+    position: static;
+    grid-area: notice;
+    border-radius: 10px;
+  }
+
+  .actions {
+    grid-area: actions;
+    gap: 0.4rem;
+    min-height: 0;
+    margin: 0;
+  }
+
+  .actions .btn {
+    min-height: 2.75rem;
+  }
+}
+
+.stage > .results[data-layout="landscape"] {
+  grid-template:
+    "bar bar" auto
+    "body actions" minmax(0, 1fr)
+    "notice notice" auto / minmax(0, 1fr) minmax(12rem, 17rem);
+
+  .actions {
+    overflow-y: auto;
+  }
+}
+
+.stage > .results[data-layout="portrait"] {
+  grid-template:
+    "bar" auto
+    "body" minmax(0, 1fr)
+    "notice" auto
+    "actions" auto / minmax(0, 1fr);
 }
 
 /* ---------- rules ---------- */
@@ -1640,10 +1923,10 @@ input[aria-invalid="true"] {
 
 .toast {
   width: max-content;
-  max-width: calc(100vw - 1.5rem);
+  max-width: calc(100cqw - 1.5rem);
   text-align: center;
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+  top: calc(var(--safe-top) + 0.75rem);
   left: 50%;
   z-index: 10;
   padding: 0.5rem 1rem;
