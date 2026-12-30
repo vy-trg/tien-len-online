@@ -7,6 +7,7 @@ import { MatchTable, MatchWinner } from "../components/MatchResult";
 import { MatchSetting } from "../components/MatchSetting";
 import { QuickRules } from "../components/QuickRules";
 import { signed } from "../components/signed";
+import { useStage } from "../components/Stage";
 import { TimerSetting } from "../components/TimerSetting";
 import { TopBar } from "../components/TopBar";
 import { useI18n } from "../i18nContext";
@@ -37,6 +38,7 @@ export function Results({
   onFullRules,
 }: Props) {
   const { t } = useI18n();
+  const { layout, notices } = useStage();
   const [rulesOpener, setRulesOpener] = useState<HTMLElement | null>(null);
   const isHost = view.host === view.seat;
   const leaving = useLeaveDialog(leaveCase(view), leave);
@@ -52,92 +54,95 @@ export function Results({
   /** Someone left, or a bot was added. */
   const othersNext = next.length !== view.finishOrder.length || next.length < view.players.length;
   const ranking = [...view.players].sort((a, b) => b.score - a.score);
+  const nextGame = othersNext && (
+    <p className="hint">{t("results.nextGame", { names: next.map((p) => p.name).join(", ") })}</p>
+  );
   return (
-    <main className="screen results">
+    <main className="screen results" data-layout={layout}>
       {celebrate && <Confetti gameId={view.gameId} />}
       <TopBar onHome={leaving.open} onRules={(e) => setRulesOpener(e.currentTarget)} />
-      <header>
-        <h1 className="label">{t(matchOver ? "match.over" : "results.title")}</h1>
-        {matchOver ? (
-          <>
-            <MatchWinner view={view} celebrate={celebrate && !prefersReducedMotion()} />
-            {place === 1 && !celebrate && <p className="game-won">{t("match.wonLastGame")}</p>}
-          </>
-        ) : (
-          <p
-            className="result-message"
-            data-celebrate={(celebrate && !prefersReducedMotion()) || undefined}
-          >
-            {t(`results.message.${message}` as MessageKey)}
-          </p>
-        )}
-      </header>
+      {/* Only this part scrolls; focusable, so that the keyboard can too. */}
+      <div className="results-body" tabIndex={0} role="region" aria-label={t("results.title")}>
+        <header>
+          <h1 className="label">{t(matchOver ? "match.over" : "results.title")}</h1>
+          {matchOver ? (
+            <>
+              <MatchWinner view={view} celebrate={celebrate && !prefersReducedMotion()} />
+              {place === 1 && !celebrate && <p className="game-won">{t("match.wonLastGame")}</p>}
+            </>
+          ) : (
+            <p
+              className="result-message"
+              data-celebrate={(celebrate && !prefersReducedMotion()) || undefined}
+            >
+              {t(`results.message.${message}` as MessageKey)}
+            </p>
+          )}
+        </header>
 
-      {matchOver && <MatchTable view={view} />}
+        {matchOver && <MatchTable view={view} />}
 
-      {matchOver && <h2 className="last-game">{t("match.lastGame")}</h2>}
-      <ol className="podium">
-        {view.finishOrder.map((seat, index) => {
-          const player = view.players.find((p) => p.seat === seat);
-          if (!player) return null;
-          return (
-            <li key={seat} className="podium-row" data-me={seat === view.seat || undefined}>
-              <span className="place">{t(`results.place.${index + 1}` as MessageKey)}</span>
-              <span className="seat-name">{player.name}</span>
-              {seat === view.seat && <Badge>{t("badge.you")}</Badge>}
-              {player.bot && <BotBadge difficulty={player.difficulty} />}
-              {player.left && <Badge tone="warn">{t("badge.left")}</Badge>}
-              {!player.left && (
-                <span className="cards-left">
-                  {t(player.cardCount === 1 ? "results.cardsLeftOne" : "results.cardsLeftMany", {
-                    count: player.cardCount,
-                  })}
-                </span>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-
-      {view.myStats && (
-        <dl className="stats">
-          <div>
-            <dt>{t("results.roundsWon")}</dt>
-            <dd>{view.myStats.roundsWon}</dd>
-          </div>
-          <div>
-            <dt>{t("results.chops")}</dt>
-            <dd>{view.myStats.chops}</dd>
-          </div>
-        </dl>
-      )}
-
-      {inMatch ? (
-        !matchOver && <MatchTable view={view} />
-      ) : (
-        <section>
-          <h2 id="scoreboard">{t("results.scoreboard")}</h2>
-          <ul className="scoreboard" aria-labelledby="scoreboard">
-            {ranking.map((p) => (
-              <li key={p.seat} data-me={p.seat === view.seat || undefined}>
-                <span>{p.name}</span>
-                <span className="score">{signed(p.score)}</span>
+        {matchOver && <h2 className="last-game">{t("match.lastGame")}</h2>}
+        <ol className="podium">
+          {view.finishOrder.map((seat, index) => {
+            const player = view.players.find((p) => p.seat === seat);
+            if (!player) return null;
+            return (
+              <li key={seat} className="podium-row" data-me={seat === view.seat || undefined}>
+                <span className="place">{t(`results.place.${index + 1}` as MessageKey)}</span>
+                <span className="seat-name">{player.name}</span>
+                {seat === view.seat && <Badge>{t("badge.you")}</Badge>}
+                {player.bot && <BotBadge difficulty={player.difficulty} />}
+                {player.left && <Badge tone="warn">{t("badge.left")}</Badge>}
+                {!player.left && (
+                  <span className="cards-left">
+                    {t(player.cardCount === 1 ? "results.cardsLeftOne" : "results.cardsLeftMany", {
+                      count: player.cardCount,
+                    })}
+                  </span>
+                )}
               </li>
-            ))}
-          </ul>
-          <p className="hint">{t("results.justForFun")}</p>
-        </section>
-      )}
+            );
+          })}
+        </ol>
 
-      <MatchSetting view={view} setMatch={setMatch} />
-      <TimerSetting view={view} setTimer={setTimer} />
+        {view.myStats && (
+          <dl className="stats">
+            <div>
+              <dt>{t("results.roundsWon")}</dt>
+              <dd>{view.myStats.roundsWon}</dd>
+            </div>
+            <div>
+              <dt>{t("results.chops")}</dt>
+              <dd>{view.myStats.chops}</dd>
+            </div>
+          </dl>
+        )}
+
+        {inMatch ? (
+          !matchOver && <MatchTable view={view} />
+        ) : (
+          <section>
+            <h2 id="scoreboard">{t("results.scoreboard")}</h2>
+            <ul className="scoreboard" aria-labelledby="scoreboard">
+              {ranking.map((p) => (
+                <li key={p.seat} data-me={p.seat === view.seat || undefined}>
+                  <span>{p.name}</span>
+                  <span className="score">{signed(p.score)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="hint">{t("results.justForFun")}</p>
+          </section>
+        )}
+
+        <MatchSetting view={view} setMatch={setMatch} />
+        <TimerSetting view={view} setTimer={setTimer} />
+      </div>
+
+      {notices}
 
       <div className="actions">
-        {othersNext && (
-          <p className="hint">
-            {t("results.nextGame", { names: next.map((p) => p.name).join(", ") })}
-          </p>
-        )}
         {isHost ? (
           <>
             <button
@@ -148,11 +153,15 @@ export function Results({
             >
               {t(matchOver ? "match.new" : "results.playAgain")}
             </button>
+            {nextGame}
             {next.length < 2 && <p className="hint">{t("results.needBot")}</p>}
             {next.length < MAX_PLAYERS && <AddBot addBot={addBot} />}
           </>
         ) : (
-          <p className="hint">{t(matchOver ? "match.waitHost" : "results.waitHost")}</p>
+          <>
+            <p className="hint">{t(matchOver ? "match.waitHost" : "results.waitHost")}</p>
+            {nextGame}
+          </>
         )}
         <button type="button" className="btn btn-quiet" onClick={leaving.open}>
           {t("results.leave")}

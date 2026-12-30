@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ConnectionBanner, ReconnectedToast, Toast } from "./components/Common";
+import { Stage } from "./components/Stage";
 import { I18nProvider, useI18n } from "./i18nContext";
 import type { Store } from "./net/store";
 import { useStoreState } from "./net/useStore";
@@ -56,7 +57,9 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
   const { view, session, error, notice } = state;
   const initialCode = new URLSearchParams(location.search).get("room") ?? "";
 
-  const [page, setPage] = useState<"home" | "rules" | "tutorial" | "practice">("home");
+  const [page, setPage] = useState<"home" | "rules" | "tutorial" | "practice" | "practiceRules">(
+    "home",
+  );
   /** The room phase the full rules were opened in; the next phase takes over the screen. */
   const [rulesIn, setRulesIn] = useState<string | null>(null);
   const phaseId = view && `${session?.code}/${view.gameId}/${view.phase}`;
@@ -98,12 +101,12 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
   let screen;
   if (offlinePage) {
     screen =
-      page === "rules" ? (
+      page === "rules" || page === "practiceRules" ? (
         <Rules onHome={goHome} onTutorial={goTutorial} />
       ) : page === "tutorial" ? (
         <Tutorial onHome={goHome} onPractice={() => setPage("practice")} />
       ) : (
-        <Practice onHome={goHome} onFullRules={() => setPage("rules")} />
+        <Practice onHome={goHome} onFullRules={() => setPage("practiceRules")} />
       );
   } else if (!view) {
     screen = session ? (
@@ -171,7 +174,11 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
     );
   }
 
-  return (
+  /** The table, and what is opened from it, follows the table's direction. */
+  const onStage = offlinePage
+    ? page === "practice" || page === "practiceRules"
+    : view !== null && view.phase !== "lobby";
+  const notices = (
     <>
       <ConnectionBanner
         visible={showBanner && !offlinePage}
@@ -182,6 +189,13 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
       />
       <ReconnectedToast visible={state.reconnected && state.connected} />
       {news && !state.reconnected && <Toast>{news}</Toast>}
+    </>
+  );
+  return onStage ? (
+    <Stage notices={notices}>{screen}</Stage>
+  ) : (
+    <>
+      {notices}
       {screen}
     </>
   );
