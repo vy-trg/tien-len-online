@@ -28,6 +28,8 @@
   --mini-ink: #2a1214;
   --mini-red: #b3202a;
   --radius: 14px;
+  /* Names, statuses and the hint of a game: 14px to 16px, by the shorter side of the phone. */
+  --game-text: clamp(0.875rem, 3.7cqmin, 1rem);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -939,6 +941,12 @@ input[aria-invalid="true"] {
 
 /* ---------- players around the table ---------- */
 
+@media (pointer: fine) {
+  :root {
+    --game-text: 1rem;
+  }
+}
+
 .opponents {
   display: flex;
   justify-content: space-around;
@@ -957,7 +965,7 @@ input[aria-invalid="true"] {
   gap: 0.15rem;
   min-width: 0;
   max-width: 100%;
-  font-size: 0.875rem;
+  font-size: var(--game-text);
   line-height: 1.2;
   text-align: center;
 }
@@ -984,6 +992,12 @@ input[aria-invalid="true"] {
   color: var(--bg);
 }
 
+/* Another circle than the others, so that the ring stands out from it in both modes. */
+.avatar[data-turn] {
+  background: var(--surface);
+  color: var(--ink);
+}
+
 /* Only the circle: faded text would be hard to read. */
 .player[data-left] .avatar {
   opacity: 0.5;
@@ -992,12 +1006,6 @@ input[aria-invalid="true"] {
 /* Exactly over the border of the circle. */
 .ring {
   position: absolute;
-/* Another circle than the others, so that the ring stands out from it in both modes. */
-.avatar[data-turn] {
-  background: var(--surface);
-  color: var(--ink);
-}
-
   inset: calc(var(--avatar) * -0.09);
   transform: rotate(-90deg);
 }
@@ -1067,7 +1075,6 @@ input[aria-invalid="true"] {
   gap: 0.2rem;
   height: 1.2em;
   color: var(--muted);
-  font-size: 0.75rem;
   white-space: nowrap;
 }
 
@@ -1082,8 +1089,8 @@ input[aria-invalid="true"] {
 
 .low-icon {
   flex: none;
-  width: 0.875rem;
-  height: 0.875rem;
+  width: 1em;
+  height: 1em;
   fill: currentColor;
   fill-rule: evenodd;
   animation: low-pop 0.5s ease-out;
@@ -1113,7 +1120,7 @@ input[aria-invalid="true"] {
   border-radius: 6px;
   background: var(--ink);
   color: var(--bg);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
   font-weight: 800;
   line-height: 1.2rem;
@@ -1591,7 +1598,7 @@ html:has(.stage) {
 .message {
   grid-area: message;
   height: 2.5rem;
-  font-size: 0.875rem;
+  font-size: var(--game-text);
   line-height: 1.2;
 }
 
@@ -1633,12 +1640,18 @@ html:has(.stage) {
 .game-screen[data-layout="landscape"] {
   --side: clamp(4.75rem, 13cqw, 8rem);
   --hand-h: clamp(7rem, 36cqh, 11.25rem);
+  /*
+   * On small phones the longest status is wider than the hand can spare at its sides. It may use
+   * most of the gaps around it.
+   */
+  --more: max(0px, var(--game-text) * 7.6 - var(--side) - 1.4rem);
 
   grid-template:
-    "bar bar bar" auto
-    "left felt right" minmax(0, 1fr)
-    "message message message" auto
-    "me hand buttons" auto / var(--side) minmax(0, 1fr) max(var(--side), 6rem);
+    "bar bar bar bar bar" auto
+    "left left felt right right" minmax(0, 1fr)
+    "message message message message message" auto
+    "me hand hand hand buttons" auto / var(--side) var(--more) minmax(0, 1fr) var(--more)
+    max(var(--side), 6rem);
   padding: max(0.4rem, var(--safe-top)) max(0.6rem, var(--safe-right))
     max(0.4rem, var(--safe-bottom)) max(0.6rem, var(--safe-left));
 
@@ -1660,7 +1673,7 @@ html:has(.stage) {
     gap: 0 calc(var(--avatar) * 0.5);
     align-content: center;
     align-items: center;
-    max-width: calc(100% - 19.5rem);
+    max-width: calc(100% - 18.5rem);
     text-align: left;
 
     .avatar {
@@ -1682,7 +1695,6 @@ html:has(.stage) {
       grid-area: status;
       height: 0;
       overflow: hidden;
-      font-size: 0.75rem;
       visibility: hidden;
       white-space: nowrap;
     }
@@ -1693,7 +1705,7 @@ html:has(.stage) {
 
     /* The icon and its gap. */
     .status-room > [data-icon="true"] {
-      padding-left: 1.075rem;
+      padding-left: calc(1em + 0.2rem);
       font-weight: 700;
     }
 
@@ -1705,7 +1717,10 @@ html:has(.stage) {
   }
 
   .felt {
-    grid-template: "earlier play chop" minmax(0, 1fr) / 1fr 1.9fr 1fr;
+    grid-template: "earlier play chop" minmax(0, 1fr) / minmax(5.1rem, 1fr) minmax(0, 1.9fr) minmax(
+        0,
+        1fr
+      );
   }
 
   .buttons {
@@ -1719,8 +1734,8 @@ html:has(.stage) {
   }
 
   .message {
-    height: 1.9rem;
-    font-size: 0.8125rem;
+    /* Two lines. */
+    height: calc(var(--game-text) * 2.35);
     line-height: 1.15;
   }
 
@@ -1732,10 +1747,10 @@ html:has(.stage) {
   /* Three buttons need the row of the hint as well. */
   &[data-practice] {
     grid-template-areas:
-      "bar bar bar"
-      "left felt right"
-      "message message buttons"
-      "me hand buttons";
+      "bar bar bar bar bar"
+      "left left felt right right"
+      "message message message message buttons"
+      "me hand hand hand buttons";
   }
 }
 
@@ -1761,7 +1776,8 @@ html:has(.stage) {
 
   .opponent[data-at="left"],
   .opponent[data-at="right"] {
-    margin-top: 0.6rem;
+    /* A line lower, so that long statuses side by side cannot touch. */
+    margin-top: calc(var(--game-text) * 1.25);
   }
 
   .me {
