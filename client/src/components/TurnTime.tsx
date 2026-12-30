@@ -40,6 +40,37 @@ export function Clock({ clock, from }: ClockProps) {
   );
 }
 
+/** The ring around a player whose turn it is; `part` of it is lit, clockwise from the top. */
+export function TurnRing({ part }: { part: number }) {
+  return (
+    <svg className="ring" viewBox="0 0 48 48" aria-hidden="true">
+      <circle
+        className="ring-time"
+        cx="24"
+        cy="24"
+        r="21.5"
+        pathLength="1"
+        style={{ strokeDashoffset: 1 - part }}
+      />
+    </svg>
+  );
+}
+
+/** The time left as a ring with the seconds in it. The last 10 seconds also get an icon. */
+export function RingClock({ clock, from }: ClockProps) {
+  const left = useCountdown(clock.remainingMs, from);
+  const seconds = Math.ceil(left / 1000);
+  return (
+    <span className="ring-clock" role="timer" data-urgent={seconds <= URGENT_SECONDS || undefined}>
+      <TurnRing part={left / clock.totalMs} />
+      {seconds}
+      <svg className="ring-warning" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 2 1 22h22ZM11 9h2v6h-2Zm0 8h2v2h-2Z" />
+      </svg>
+    </span>
+  );
+}
+
 /** "Resumes in 4:32" */
 export function PauseTime({ remainingMs, from }: { remainingMs: number; from: number }) {
   const { t } = useI18n();

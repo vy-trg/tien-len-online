@@ -281,17 +281,16 @@ describe("points on the table", () => {
   it("are next to every name during a match", () => {
     table({ target: 10, points: [5, 8, 0], lastGame: null, winner: null });
     const points = [...document.querySelectorAll(".match-points")];
-    expect(points.map((p) => p.parentElement?.textContent)).toEqual(["You5", "Bình8", "Chi0"]);
+    expect(points.map((p) => p.parentElement?.textContent)).toEqual(["Bình8", "Chi0", "An5"]);
     expect(points.map((p) => p.getAttribute("aria-label"))).toEqual([
-      "5 points",
       "8 points",
       "0 points",
+      "5 points",
     ]);
   });
 
   it("are not there without a limit", () => {
     table(null);
     expect(document.querySelector(".match-points")).toBeNull();
-    expect(screen.queryByText("You")).toBeNull();
   });
 });

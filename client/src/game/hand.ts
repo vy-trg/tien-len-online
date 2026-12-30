@@ -28,6 +28,9 @@ export const shortCard = (card: Card): string => rankText(card.rank) + suitSymbo
 export const cardFile = (card: Card): string =>
   `/cards/${rankText(card.rank)}${SUIT_FILE[card.suit]}.svg`;
 
+/** Height of a card image for each px of its width, rounded up. */
+export const CARD_RATIO = 1.5;
+
 const RANK_GAP = 8;
 /** When cards overlap, equal ranks sit this much closer together than different ranks. */
 const SAME_RANK = 0.75;
@@ -36,11 +39,10 @@ const MIN_TARGET = 24;
 
 /** Card sizes for a container of this width. Phone: 13 cards each show MIN_TARGET. Wide: the largest that shows 13 cards side by side. */
 export function cardWidths(width: number): { hand: number; table: number } {
-  if (width < 676) {
-    return { hand: Math.min(72, Math.max(56, width - 12 * MIN_TARGET)), table: 84 };
-  }
+  const table = width < 440 ? 84 : 110;
+  if (width < 676) return { hand: Math.min(72, Math.max(56, width - 12 * MIN_TARGET)), table };
   const thirteenFit = Math.floor((width - 12 * RANK_GAP) / 13);
-  return { hand: Math.min(100, Math.max(76, thirteenFit)), table: 110 };
+  return { hand: Math.min(100, Math.max(76, thirteenFit)), table };
 }
 
 export interface PlacedCard {

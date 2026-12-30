@@ -842,33 +842,117 @@ describe("Table", () => {
     expect(screen.getByText("P2's turn")).toBeTruthy();
   });
 
-  it("shows opponents with card counts and badges", () => {
-    const v = view({
-      players: [
-        player(0),
-        player(1, { cardCount: 1 }),
-        player(2, { bot: true, difficulty: "easy" }),
-      ],
-      passed: [1],
-      disconnected: [1],
-      whoseTurn: 2,
+  describe("the seats", () => {
+    const opponents = () =>
+      screen.getAllByRole("listitem").filter((li) => li.classList.contains("opponent"));
+    const seatOf = (name: string) =>
+      opponents().find((li) => li.textContent?.includes(name)) as HTMLElement;
+    const status = (name: string) => seatOf(name).querySelector(".player-status")?.textContent;
+
+    it("show a card back for each card, and tell screen readers how many", () => {
+      const v = view({
+        players: [player(0), player(1, { cardCount: 8 }), player(2)],
+        whoseTurn: 2,
+      });
+      show(<Table {...props(v)} />);
+      expect(opponents()).toHaveLength(2);
+      expect(seatOf("P1").querySelectorAll(".card-back")).toHaveLength(8);
+      expect(within(seatOf("P1")).getByText(/8 cards/).className).toBe("sr-only");
+      expect(seatOf("P2").getAttribute("aria-current")).toBe("true");
     });
-    show(<Table {...props(v)} />);
-    const items = screen.getAllByRole("listitem").filter((li) => li.classList.contains("opponent"));
-    expect(items).toHaveLength(2);
-    const byName = (n: string) => items.find((li) => li.textContent?.includes(n)) as HTMLElement;
-    expect(within(byName("P1")).getByText("1 card left!")).toBeTruthy();
-    expect(within(byName("P1")).getByText("Passed")).toBeTruthy();
-    expect(within(byName("P1")).getByText("Disconnected")).toBeTruthy();
-    expect(within(byName("P2")).getByText("Bot · Easy")).toBeTruthy();
-    expect(byName("P2").getAttribute("aria-current")).toBe("true");
+
+    it("show one status, the most important; screen readers get them all", () => {
+      const v = view({
+        players: [
+          player(0),
+          player(1, { cardCount: 1 }),
+          player(2, { bot: true, difficulty: "easy" }),
+          player(3, { cardCount: 1 }),
+        ],
+        passed: [1, 2, 3],
+        disconnected: [1],
+      });
+      show(<Table {...props(v)} />);
+      expect(status("P1")).toBe("Disconnected");
+      expect(seatOf("P1").textContent).toMatch(/1 card left!.*Passed/);
+      expect(status("P2")).toBe("Passed");
+      expect(seatOf("P2").textContent).toContain("Bot · Easy");
+      expect(status("P3")).toBe("1 card left!");
+    });
+
+    it.each([
+      [2, ["top"]],
+      [3, ["left", "right"]],
+      [4, ["left", "top", "right"]],
+    ])("are around the table with %i players", (count, places) => {
+      const players = Array.from({ length: count }, (_, seat) => player(seat));
+      show(<Table {...props(view({ players }))} />);
+      expect(opponents().map((li) => li.dataset.at)).toEqual(places);
+      expect(opponents().at(-1)?.textContent).toContain(`P${count - 1}`);
+    });
+
+    it("stay in place when a player leaves", () => {
+      const players = [player(0), player(1), player(2, { left: true, cardCount: 0 }), player(3)];
+      show(<Table {...props(view({ players }))} />);
+      expect(seatOf("P2").dataset.at).toBe("top");
+      expect(status("P2")).toBe("Left");
+      expect(seatOf("P2").querySelector(".card-back")).toBeNull();
+    });
   });
 
-  it("shows the play on the table and who made it", () => {
-    show(<Table {...props(view({ table: { seat: 1, cards: cards("QD", "QH"), chop: false } }))} />);
-    expect(screen.getByText("P1 played Pair of Qs")).toBeTruthy();
-    expect(screen.getByRole("img", { name: "queen of diamonds" })).toBeTruthy();
+  describe("the cards on the table", () => {
+    const pair = { seat: 1, cards: cards("QD", "QH"), chop: false };
+
+    it("come from the player's side; only screen readers are told who played what", () => {
+      const { container } = show(<Table {...props(view({ table: pair }))} />);
+      expect(screen.getByText("P1 played Pair of Qs").className).toBe("sr-only");
+      expect(screen.getByRole("img", { name: "queen of diamonds" })).toBeTruthy();
+      expect(container.querySelector<HTMLElement>(".table-play")?.dataset.from).toBe("left");
+    });
+
+    it.each([
+      ["en", "Chop!", "P1 played Four 5s · Chop"],
+      ["vi", "Chặt!", "P1 đánh Tứ quý 5 · Chặt"],
+    ] as const)("say only that it is a chop, without a name (%s)", (lang, text, spoken) => {
+      const chop = { seat: 1, cards: cards("5S", "5C", "5D", "5H"), chop: true };
+      const { container } = show(<Table {...props(view({ table: chop }))} />, lang);
+      expect(container.querySelector(".chop")?.textContent).toBe(text);
+      expect(screen.getByText(spoken).className).toBe("sr-only");
+    });
+
+    it("keep the earlier plays of the round next to them, oldest first, without names", () => {
+      const round = [cards("4S", "4C"), cards("5S", "5D")];
+      const { container } = show(<Table {...props(view({ table: pair, round }))} />);
+      const earlier = container.querySelector(".earlier") as HTMLElement;
+      expect(earlier.textContent?.replaceAll("\uFE0E", "")).toBe("4♠4♣5♠5♦");
+      const labels = within(earlier)
+        .getAllByRole("img")
+        .map((play) => play.getAttribute("aria-label"));
+      expect(labels).toEqual(["4 of spades, 4 of clubs", "5 of spades, 5 of diamonds"]);
+    });
   });
+
+  it.each([
+    ["en", "Table direction: Portrait"],
+    ["vi", "Hướng bàn chơi: Dọc"],
+  ] as const)(
+    "has a button for the other direction where it changes something (%s)",
+    (lang, name) => {
+      const toggle = vi.fn();
+      const stage = { layout: "landscape", rotated: true, canSwitch: true, notices: null } as const;
+      const { unmount } = show(
+        <StageContext value={{ ...stage, toggle }}>
+          <Table {...props(view())} />
+        </StageContext>,
+        lang,
+      );
+      fireEvent.click(screen.getByRole("button", { name }));
+      expect(toggle).toHaveBeenCalledOnce();
+      unmount();
+      show(<Table {...props(view())} />, lang);
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    },
+  );
 
   describe("hand layout", () => {
     const thirteen = cards(
@@ -1007,14 +1091,6 @@ describe("Table", () => {
     });
   });
 
-  it("has a short Disconnected label for narrow screens, with the full text for everyone", () => {
-    show(<Table {...props(view({ disconnected: [1] }))} />, "vi");
-    const badge = screen.getByRole("img", { name: "Mất kết nối" });
-    expect(badge.title).toBe("Mất kết nối");
-    expect(badge.querySelector(".label-short")?.textContent).toBe("Mất mạng");
-    expect(badge.querySelector(".label-full")?.textContent).toBe("Mất kết nối");
-  });
-
   it("shows only the original card art, with nothing drawn over it", () => {
     show(<Table {...props(view({ hand: cards("10H") }))} />);
     const [button] = handButtons();
@@ -1091,7 +1167,9 @@ describe("Table", () => {
     const seat = [...document.querySelectorAll(".opponent")].find((e) =>
       e.textContent?.includes("P1"),
     )!;
-    expect(seat.textContent).toBe(`P1${left}`);
+    expect(seat.querySelector(".player-status")?.textContent).toBe(left);
+    expect(seat.querySelector(".card-back")).toBeNull();
+    expect(seat.textContent).not.toMatch(/\d (cards|lá)/);
   });
 
   const EN_LEAVE = {

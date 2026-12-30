@@ -1,6 +1,7 @@
 import { cardValue, type Card } from "@tien-len/rules";
 import { useState } from "react";
 import { Hand } from "../components/Hand";
+import { Opponents } from "../components/Seat";
 import { TopBar } from "../components/TopBar";
 import { comboLabel, playableValues, selectionHint, sortHand, tableCombo } from "../game/hand";
 import { localView } from "../game/localView";
@@ -16,7 +17,7 @@ import {
   type LessonAction,
 } from "../game/tutorial";
 import { useI18n } from "../i18nContext";
-import { Opponents, PlayedCards } from "./Table";
+import { PlayedCards } from "./Table";
 
 interface Props {
   onHome(): void;
