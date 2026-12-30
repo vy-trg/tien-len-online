@@ -1003,19 +1003,19 @@ input[aria-invalid="true"] {
 }
 
 .ring-clock[data-urgent] .ring-time {
-  stroke-width: 7;
+  stroke-width: 6;
 }
 
 .ring-warning {
+/* Beside the circle, clear of the ring. */
   position: absolute;
-  top: calc(var(--avatar) * -0.12);
-  right: calc(var(--avatar) * -0.16);
+  top: 50%;
+  left: calc(100% + var(--avatar) * 0.09 + 2px);
   display: none;
-  width: calc(var(--avatar) * 0.42);
+  width: calc(var(--avatar) * 0.36);
   fill: var(--ring);
   fill-rule: evenodd;
-  stroke: var(--bg);
-  stroke-width: 1.5;
+  transform: translateY(-50%);
 }
 
 .ring-clock[data-urgent] .ring-warning {
@@ -1740,7 +1740,8 @@ html:has(.stage) {
   .me {
     flex-direction: row;
     justify-self: start;
-    gap: 0.6rem;
+    /* Room for the warning beside the ring. */
+    gap: calc(var(--avatar) * 0.5);
   }
 
   .felt {
