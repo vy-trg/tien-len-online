@@ -3,6 +3,7 @@ import { useRef, useState, type CSSProperties, type MouseEvent, type PointerEven
 import { cardWidths, placeCards } from "../game/hand";
 import { useI18n } from "../i18nContext";
 import { HandCard } from "./Cards";
+import { useStage } from "./Stage";
 import { useWidth } from "./useWidth";
 
 interface Props {
@@ -19,6 +20,7 @@ interface Props {
 /** One row of cards. Tap toggles a card; swiping toggles every card the finger passes, once. */
 export function Hand({ hand, selected, playable, requiredCard, hinted, onToggle }: Props) {
   const { t } = useI18n();
+  const { rotated } = useStage();
   const [ref, width] = useWidth();
   const [touched, setTouched] = useState<number | null>(null);
   const swipe = useRef<{ index: number; done: Set<number> } | null>(null);
@@ -30,11 +32,14 @@ export function Hand({ hand, selected, playable, requiredCard, hinted, onToggle 
   function indexAt(event: PointerEvent): number {
     const row = ref.current;
     if (!row) return -1;
-    const { top, bottom } = row.getBoundingClientRect();
-    if (event.clientY < top || event.clientY > bottom) return -1;
-    return (
-      [...row.children].filter((c) => c.getBoundingClientRect().left <= event.clientX).length - 1
-    );
+    const box = row.getBoundingClientRect();
+    // On a rotated table the row runs down the screen, with its top on the right.
+    const { clientX, clientY } = event;
+    const [along, across] = rotated ? [clientY, clientX] : [clientX, clientY];
+    const [from, to] = rotated ? [box.left, box.right] : [box.top, box.bottom];
+    if (across < from || across > to) return -1;
+    const start = (card: Element) => card.getBoundingClientRect()[rotated ? "top" : "left"];
+    return [...row.children].filter((card) => start(card) <= along).length - 1;
   }
 
   function enter(index: number) {
