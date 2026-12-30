@@ -42,6 +42,7 @@ const TEXT = [
 const SHAPES = [
   ["ring", "bg"],
   ["ring", "line"],
+  ["ring", "surface"],
   ["focus", "bg"],
   ["focus", "surface"],
   ["control", "bg"],

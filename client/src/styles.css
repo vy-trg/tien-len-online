@@ -992,6 +992,12 @@ input[aria-invalid="true"] {
 /* Exactly over the border of the circle. */
 .ring {
   position: absolute;
+/* Another circle than the others, so that the ring stands out from it in both modes. */
+.avatar[data-turn] {
+  background: var(--surface);
+  color: var(--ink);
+}
+
   inset: calc(var(--avatar) * -0.09);
   transform: rotate(-90deg);
 }
