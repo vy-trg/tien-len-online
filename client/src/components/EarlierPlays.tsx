@@ -12,8 +12,9 @@ export function EarlierPlays({ round }: { round: readonly (readonly Card[])[] })
   const [ref, width, height] = useWidth();
   const { cardWidth, skip } = fitRound(
     round.map((cards) => cards.length),
-    width,
-    height,
+    // The measured size is rounded, perhaps up; a card too wide by a fraction would wrap.
+    width - 1,
+    height - 1,
   );
   return (
     <div
