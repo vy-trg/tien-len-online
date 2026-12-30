@@ -1,3 +1,5 @@
+@import "./fonts.css";
+
 /* Palette: deep teal felt, saffron accent, berry for problems. Dark mode follows the system. */
 :root {
   color-scheme: light dark;
@@ -21,7 +23,7 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
-  --font: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font: "Nunito Variable", "Nunito Fallback", system-ui, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -122,7 +124,7 @@ h2 {
   border: 2px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
-  font-weight: 650;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -195,7 +197,7 @@ h2 {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem 1rem;
-  font-weight: 650;
+  font-weight: 700;
 }
 
 p.room-setting {
@@ -217,7 +219,7 @@ p.room-setting {
   padding: 0 0.6rem;
   border: 0;
   background: var(--surface);
-  font-weight: 650;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -238,7 +240,7 @@ p.room-setting {
   border: 2px solid var(--ink);
   border-radius: var(--radius);
   background: var(--surface);
-  font-weight: 650;
+  font-weight: 700;
   cursor: pointer;
   transition: transform 0.1s ease-out;
 }
@@ -291,7 +293,7 @@ p.room-setting {
   padding: 0;
   border: 0;
   background: none;
-  font-weight: 650;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -316,7 +318,7 @@ p.room-setting {
 
 .panel label {
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 input {
@@ -457,7 +459,7 @@ input[aria-invalid="true"] {
 
 .seat-name {
   margin-right: auto;
-  font-weight: 650;
+  font-weight: 700;
 }
 
 .badge {
@@ -465,7 +467,7 @@ input[aria-invalid="true"] {
   border-radius: 999px;
   background: var(--line);
   font-size: 0.75rem;
-  font-weight: 650;
+  font-weight: 700;
   white-space: nowrap;
 }
 
@@ -587,7 +589,7 @@ input[aria-invalid="true"] {
 
 .game-won {
   margin-top: 0.6rem;
-  font-weight: 650;
+  font-weight: 700;
 }
 
 .last-game {
@@ -600,7 +602,7 @@ input[aria-invalid="true"] {
   border-radius: 10px;
   background: var(--warn-bg);
   color: var(--warn);
-  font-weight: 650;
+  font-weight: 700;
 }
 
 .match-table {
@@ -767,7 +769,7 @@ input[aria-invalid="true"] {
   padding: 0 0.75rem 0 1rem;
   border-block: 2px solid var(--line);
   background: var(--bg);
-  font-weight: 650;
+  font-weight: 700;
 }
 
 .sheet-turn {
@@ -945,7 +947,7 @@ input[aria-invalid="true"] {
   box-shadow: inset 0 0 0 2px var(--bg);
   color: var(--felt-ink);
   font-size: calc(var(--avatar) * 0.38);
-  font-weight: 750;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
@@ -974,7 +976,7 @@ input[aria-invalid="true"] {
 }
 
 .ring-clock[data-urgent] {
-  font-weight: 900;
+  font-weight: 800;
 }
 
 .ring-clock[data-urgent] .ring-time {
@@ -1105,7 +1107,7 @@ input[aria-invalid="true"] {
 
 .clock-number {
   min-width: 2ch;
-  font-weight: 650;
+  font-weight: 700;
   text-align: right;
 }
 
@@ -1141,7 +1143,7 @@ input[aria-invalid="true"] {
 }
 
 .clock[data-urgent] .clock-number {
-  font-weight: 900;
+  font-weight: 800;
 }
 
 .clock[data-urgent] .clock-bar {
@@ -1190,7 +1192,7 @@ input[aria-invalid="true"] {
 
 .selection {
   min-height: 1.4em;
-  font-weight: 650;
+  font-weight: 700;
   text-align: center;
 }
 
@@ -1544,7 +1546,7 @@ html:has(.stage) {
   gap: 0 0.6rem;
   background: var(--bg);
   color: var(--ink);
-  font-weight: 650;
+  font-weight: 700;
 }
 
 .felt-notes .toast {
@@ -1898,7 +1900,7 @@ html:has(.stage) {
 
 .dots span {
   margin-left: 0.25rem;
-  font-weight: 650;
+  font-weight: 700;
 }
 
 .lesson-head h1 {
@@ -1911,7 +1913,7 @@ html:has(.stage) {
 }
 
 .lesson-head p[data-praise] {
-  font-weight: 650;
+  font-weight: 700;
 }
 
 /* ---------- connection banner ---------- */
@@ -1927,7 +1929,7 @@ html:has(.stage) {
   padding: 0.5rem 0.75rem;
   background: var(--warn-bg);
   color: var(--warn);
-  font-weight: 650;
+  font-weight: 700;
   text-align: center;
 }
 
@@ -1945,7 +1947,7 @@ html:has(.stage) {
   border-radius: var(--radius);
   background: var(--felt-deep);
   color: var(--felt-ink);
-  font-weight: 650;
+  font-weight: 700;
   overflow-wrap: anywhere;
   pointer-events: none;
   transform: translateX(-50%);
