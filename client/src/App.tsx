@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ConnectionBanner, ReconnectedToast, Toast } from "./components/Common";
+import { ConnectionBanner, Toast } from "./components/Common";
 import { Stage } from "./components/Stage";
 import { I18nProvider, useI18n } from "./i18nContext";
 import type { Store } from "./net/store";
@@ -178,24 +178,29 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
   const onStage = offlinePage
     ? page === "practice" || page === "practiceRules"
     : view !== null && view.phase !== "lobby";
-  const notices = (
-    <>
-      <ConnectionBanner
-        visible={showBanner && !offlinePage}
-        status={
-          state.kicked ? "kicked" : waking ? "waking" : session ? "reconnecting" : "connecting"
+  const status = state.kicked
+    ? "kicked"
+    : waking
+      ? "waking"
+      : session
+        ? "reconnecting"
+        : "connecting";
+  const connection =
+    showBanner && !offlinePage
+      ? {
+          text: t(`banner.${status}`),
+          onReconnect: state.kicked ? store.reconnect : undefined,
         }
-        onReconnect={store.reconnect}
-      />
-      <ReconnectedToast visible={state.reconnected && state.connected} />
-      {news && !state.reconnected && <Toast>{news}</Toast>}
-    </>
-  );
+      : null;
+  const toast = state.reconnected ? (state.connected ? t("toast.reconnected") : null) : news;
   return onStage ? (
-    <Stage notices={notices}>{screen}</Stage>
+    <Stage connection={connection} toast={toast}>
+      {screen}
+    </Stage>
   ) : (
     <>
-      {notices}
+      <ConnectionBanner connection={connection} />
+      {toast && <Toast>{toast}</Toast>}
       {screen}
     </>
   );

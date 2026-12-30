@@ -28,22 +28,20 @@ export function ErrorLine({ code, ref }: { code: string | null; ref?: Ref<HTMLPa
   );
 }
 
-export function ConnectionBanner({
-  visible,
-  status,
-  onReconnect,
-}: {
-  visible: boolean;
-  status: "kicked" | "waking" | "reconnecting" | "connecting";
-  onReconnect(): void;
-}) {
+/** What is wrong with the connection, and what the player can do about it, if anything. */
+export interface Connection {
+  text: string;
+  onReconnect?(): void;
+}
+
+export function ConnectionBanner({ connection }: { connection: Connection | null }) {
   const { t } = useI18n();
-  if (!visible) return null;
+  if (!connection) return null;
   return (
     <div className="banner" role="status">
-      <span>{t(`banner.${status}`)}</span>
-      {status === "kicked" && (
-        <button type="button" className="btn btn-small" onClick={onReconnect}>
+      <span>{connection.text}</span>
+      {connection.onReconnect && (
+        <button type="button" className="btn btn-small" onClick={connection.onReconnect}>
           {t("banner.reconnect")}
         </button>
       )}
@@ -57,11 +55,6 @@ export function Toast({ children }: { children: ReactNode }) {
       {children}
     </div>
   );
-}
-
-export function ReconnectedToast({ visible }: { visible: boolean }) {
-  const { t } = useI18n();
-  return visible ? <Toast>{t("toast.reconnected")}</Toast> : null;
 }
 
 export function Badge({ children, tone }: { children: string; tone?: "warn" | "accent" }) {

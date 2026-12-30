@@ -311,7 +311,7 @@ p.room-setting {
 
 .lang-toggle button {
   min-width: 2.75rem;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   padding: 0;
   border: 0;
   background: none;
@@ -991,6 +991,7 @@ input[aria-invalid="true"] {
 }
 
 .ring-time {
+  /* Even at its widest the line stays inside the 48 units of the picture. */
   fill: none;
   stroke: var(--ring);
   stroke-width: 4.5;
@@ -1006,8 +1007,8 @@ input[aria-invalid="true"] {
   stroke-width: 6;
 }
 
-.ring-warning {
 /* Beside the circle, clear of the ring. */
+.ring-warning {
   position: absolute;
   top: 50%;
   left: calc(100% + var(--avatar) * 0.09 + 2px);
@@ -1058,11 +1059,11 @@ input[aria-invalid="true"] {
   white-space: nowrap;
 }
 
-.opponent[data-low] .player-status {
 .status-room {
   display: none;
 }
 
+.opponent[data-low] .player-status {
   color: var(--danger);
   font-weight: 700;
 }
@@ -1352,10 +1353,6 @@ html:has(.stage) {
   min-height: 0;
 }
 
-.stage .lang-toggle button {
-  min-height: 2.75rem;
-}
-
 .stage > .rules {
   max-width: none;
   padding-inline: max(0.75rem, var(--safe-left), var(--safe-right), (100cqw - 40rem) / 2);
@@ -1417,7 +1414,6 @@ html:has(.stage) {
   max-width: 84rem;
 }
 
-/* The seats are placed in the grid of the screen. */
 /* On computers everything on the stage grows with the window; the styles there use rem. */
 @media (pointer: fine) {
   html:has(.stage) {
@@ -1425,6 +1421,7 @@ html:has(.stage) {
   }
 }
 
+/* The seats are placed in the grid of the screen. */
 .game-screen .opponents {
   display: contents;
 }
@@ -1551,45 +1548,32 @@ html:has(.stage) {
   font-size: 0.9375rem;
 }
 
-/* Over the lower edge of the cards on the table; their corners stay visible. */
-.felt-notes {
-  position: absolute;
-  inset: auto 0.5rem 0.4rem;
+/* A pause, a lost connection or news, in the place of the hint. */
+.note {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 0.3rem;
-}
-
-.pause-note,
-.felt-notes .banner,
-.felt-notes .toast {
-  position: static;
-  width: auto;
-  max-width: 100%;
-  padding: 0.3rem 0.9rem;
-  border-radius: 999px;
-  font-size: 0.9375rem;
-  transform: none;
-}
-
-.pause-note {
-  display: flex;
-  flex-wrap: wrap;
   justify-content: center;
-  gap: 0 0.6rem;
-  background: var(--bg);
-  color: var(--ink);
+  gap: 0 0.8rem;
+  height: 100%;
+  padding: 0 0.7rem;
+  border-radius: 10px;
+  background: var(--surface);
   font-weight: 700;
+  text-align: center;
 }
 
-.felt-notes .toast {
-  background: var(--ink);
-  color: var(--bg);
+.note[data-warn] {
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 
-.felt-notes .banner .btn {
-  min-height: 2.75rem;
+.note .toast {
+  position: static;
+  max-width: 100%;
+  padding: 0;
+  background: none;
+  color: inherit;
+  transform: none;
 }
 
 .message {
@@ -1665,6 +1649,22 @@ html:has(.stage) {
     align-content: center;
     align-items: center;
     max-width: calc(100% - 19.5rem);
+    text-align: left;
+
+    .avatar {
+      grid-area: avatar;
+    }
+
+    .named-points {
+      grid-area: name;
+      align-self: end;
+    }
+
+    .player-status {
+      grid-area: status;
+      align-self: start;
+    }
+
     .status-room {
       display: grid;
       grid-area: status;
@@ -1685,26 +1685,10 @@ html:has(.stage) {
       font-weight: 700;
     }
 
-    text-align: left;
-
-      width: var(--fan-w);
-      margin-left: calc(var(--avatar) * -0.5 + 0.4rem);
-    .avatar {
-      grid-area: avatar;
-    }
-
-    .named-points {
-      grid-area: name;
-      align-self: end;
-    }
-
-    .player-status {
-      grid-area: status;
-      align-self: start;
-    }
-
     .fan {
       grid-area: fan;
+      width: var(--fan-w);
+      margin-left: calc(var(--avatar) * -0.5 + 0.4rem);
     }
   }
 

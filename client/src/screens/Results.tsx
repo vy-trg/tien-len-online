@@ -7,7 +7,7 @@ import { MatchTable, MatchWinner } from "../components/MatchResult";
 import { MatchSetting } from "../components/MatchSetting";
 import { QuickRules } from "../components/QuickRules";
 import { signed } from "../components/signed";
-import { useStage } from "../components/Stage";
+import { Notices, useStage } from "../components/Stage";
 import { TimerSetting } from "../components/TimerSetting";
 import { TopBar } from "../components/TopBar";
 import { useI18n } from "../i18nContext";
@@ -38,7 +38,7 @@ export function Results({
   onFullRules,
 }: Props) {
   const { t } = useI18n();
-  const { layout, notices } = useStage();
+  const { layout } = useStage();
   const [rulesOpener, setRulesOpener] = useState<HTMLElement | null>(null);
   const isHost = view.host === view.seat;
   const leaving = useLeaveDialog(leaveCase(view), leave);
@@ -140,7 +140,7 @@ export function Results({
         <TimerSetting view={view} setTimer={setTimer} />
       </div>
 
-      {notices}
+      <Notices />
 
       <div className="actions">
         {isHost ? (

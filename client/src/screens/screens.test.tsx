@@ -949,7 +949,13 @@ describe("Table", () => {
     "has a button for the other direction where it changes something (%s)",
     (lang, name) => {
       const toggle = vi.fn();
-      const stage = { layout: "landscape", rotated: true, canSwitch: true, notices: null } as const;
+      const stage = {
+        layout: "landscape",
+        rotated: true,
+        canSwitch: true,
+        connection: null,
+        toast: null,
+      } as const;
       const { unmount } = show(
         <StageContext value={{ ...stage, toggle }}>
           <Table {...props(view())} />
@@ -1075,7 +1081,7 @@ describe("Table", () => {
       const hand = cards("3S", "4S", "5S", "6S", "9H");
       const stage = { layout: "landscape", rotated: true, canSwitch: true } as const;
       show(
-        <StageContext value={{ ...stage, toggle: vi.fn(), notices: null }}>
+        <StageContext value={{ ...stage, toggle: vi.fn(), connection: null, toast: null }}>
           <Table {...props(view({ hand }))} />
         </StageContext>,
       );
