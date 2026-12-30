@@ -1,13 +1,10 @@
 import { cardValue, type Card } from "@tien-len/rules";
 import { useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
-import { CARD_RATIO, cardWidths, placeCards } from "../game/hand";
+import { cardWidths, placeCards, tableCardWidths } from "../game/hand";
 import { useI18n } from "../i18nContext";
 import { HandCard } from "./Cards";
 import { useStage } from "./Stage";
 import { useWidth } from "./useWidth";
-
-/** Above the cards for a selected one, and below for the dot of a playable one (see .hand). */
-const LIFT_ROOM = 32;
 
 interface Props {
   /** Sorted low to high. */
@@ -31,8 +28,7 @@ export function Hand({ hand, selected, playable, requiredCard, hinted, onToggle,
   const swipe = useRef<{ index: number; done: Set<number> } | null>(null);
   /** The pointer already toggled the card, so the click that follows must not. */
   const skipClick = useRef(false);
-  const widest = cardWidths(width).hand;
-  const cardWidth = fit ? Math.min(widest, Math.floor((height - LIFT_ROOM) / CARD_RATIO)) : widest;
+  const cardWidth = fit ? tableCardWidths(width, height).hand : cardWidths(width).hand;
 
   /** By position, not by event target: a touch keeps reporting the card it started on. */
   function indexAt(event: PointerEvent): number {

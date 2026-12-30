@@ -1414,6 +1414,13 @@ html:has(.stage) {
 }
 
 /* The seats are placed in the grid of the screen. */
+/* On computers everything on the stage grows with the window; the styles there use rem. */
+@media (pointer: fine) {
+  html:has(.stage) {
+    font-size: clamp(100%, min(2.5vh, 1.55vw), 200%);
+  }
+}
+
 .game-screen .opponents {
   display: contents;
 }
@@ -1776,7 +1783,7 @@ html:has(.stage) {
 /* Wide enough for larger cards (see cardWidths). */
 @container stage (min-width: 44rem) {
   .game-screen[data-layout="portrait"] {
-    --hand-h: 9.5rem;
+    --hand-h: 11.25rem;
   }
 }
 
