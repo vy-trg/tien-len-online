@@ -148,7 +148,7 @@
   "leave.lobby": "Your seat will be freed for someone else.",
   "leave.results": "Your seat will be free.",
   "leave.closes": "Nobody else is here, so the room will close.",
-  "leave.playing": "You are out of this game and cannot come back.",
+  "leave.playing": "You will be out of this game and can't come back.",
   "leave.playingOut": "Your place in this game stays. You cannot come back to this room.",
   "leave.keepPlaying": "Keep playing",
   "leave.stay": "Stay",
