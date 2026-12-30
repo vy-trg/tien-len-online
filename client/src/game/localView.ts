@@ -9,27 +9,34 @@ export interface LocalGame {
   readonly game: GameState;
   /** The play on the table was a chop, so beating it is one too. */
   readonly tableIsChop: boolean;
+  /** The plays of this round before the one on the table, oldest first. */
+  readonly round: readonly (readonly Card[])[];
 }
 
 export type LocalAction = { type: "play"; cards: readonly Card[] } | { type: "pass" };
 
 /** The action by whoever's turn it is; null if the rules reject it. */
 export function advanceLocal(local: LocalGame, action: LocalAction): LocalGame | null {
-  const { game, tableIsChop } = local;
+  const { game, tableIsChop, round } = local;
   const result = applyAction(game, { ...action, seat: game.whoseTurn });
   if (!result.ok) return null;
   const { table } = result.state;
   if (action.type === "pass" || !table) {
-    return { game: result.state, tableIsChop: table !== null && tableIsChop };
+    return {
+      game: result.state,
+      tableIsChop: table !== null && tableIsChop,
+      round: table ? round : [],
+    };
   }
   return {
     game: result.state,
     tableIsChop: isChop(game.table?.combo ?? null, tableIsChop, table.combo),
+    round: game.table ? [...round, game.table.cards] : [],
   };
 }
 
 /** What the table components need, as the server would send it to MY_SEAT. */
-export function localView({ game, tableIsChop }: LocalGame, myName: string): StateView {
+export function localView({ game, tableIsChop, round }: LocalGame, myName: string): StateView {
   const over = isGameOver(game);
   return {
     phase: over ? "finished" : "playing",
@@ -51,6 +58,7 @@ export function localView({ game, tableIsChop }: LocalGame, myName: string): Sta
       cards: [...game.table.cards],
       chop: tableIsChop,
     },
+    round: round.map((cards) => [...cards]),
     whoseTurn: over ? null : game.whoseTurn,
     passed: [...game.passed],
     disconnected: [],

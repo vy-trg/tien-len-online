@@ -18,6 +18,7 @@ const view = (over: Partial<StateView> = {}): StateView => ({
   players: [],
   hand: [],
   table: null,
+  round: [],
   whoseTurn: null,
   passed: [],
   disconnected: [],

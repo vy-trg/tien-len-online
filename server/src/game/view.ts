@@ -37,6 +37,8 @@ export interface StateView extends LiveView {
   /** Only the viewer's own cards. */
   hand: Card[];
   table: { seat: number; cards: Card[]; chop: boolean } | null;
+  /** The plays of this round before the one on the table, oldest first, without who made them. */
+  round: Card[][];
   whoseTurn: number | null;
   passed: number[];
   /** Human seats with no live connection. */
@@ -81,6 +83,7 @@ export function viewFor(
     table: game?.table
       ? { seat: game.table.seat, cards: [...game.table.cards], chop: state.tableIsChop }
       : null,
+    round: state.round.map((cards) => [...cards]),
     whoseTurn: game && !over ? game.whoseTurn : null,
     passed: [...(game?.passed ?? [])],
     disconnected: [...disconnected],

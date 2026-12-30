@@ -35,6 +35,7 @@ describe("graceful shutdown", () => {
         stats: [],
         tableIsChop: false,
         played: [],
+        round: [],
       },
       nextSeq: 0,
       now: 0,

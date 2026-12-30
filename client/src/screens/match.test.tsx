@@ -30,6 +30,7 @@ const view = (over: Partial<StateView> = {}): StateView => ({
   players: [0, 1, 2].map((seat) => player(seat)),
   hand: [],
   table: null,
+  round: [],
   whoseTurn: null,
   passed: [],
   disconnected: [],

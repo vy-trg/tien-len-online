@@ -38,7 +38,7 @@ export function startPractice(
   const game = previousFinishOrder
     ? startLaterGame(hands, previousFinishOrder)
     : startFirstGame(hands);
-  return { game, tableIsChop: false };
+  return { game, tableIsChop: false, round: [] };
 }
 
 /** The move of the bot whose turn it is. */
