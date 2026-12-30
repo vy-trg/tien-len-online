@@ -39,7 +39,8 @@ export function HandCard({
       aria-label={cardLabel(lang, card)}
       aria-description={playable ? t("card.playable") : undefined}
       aria-pressed={selected}
-      data-playable={playable || undefined}
+      // Its dot would move up with a selected card, over the next one.
+      data-playable={(playable && !selected) || undefined}
       data-required={required || undefined}
       data-hinted={hinted || undefined}
       data-touched={touched || undefined}

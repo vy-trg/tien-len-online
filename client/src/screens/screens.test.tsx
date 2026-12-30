@@ -719,6 +719,12 @@ describe("Table", () => {
     expect(marked.map((b) => b.getAttribute("aria-label"))).toEqual(["king of clubs"]);
     expect(marked.every((b) => b.hasAttribute("data-playable"))).toBe(true);
     expect(handButtons().filter((b) => b.hasAttribute("data-playable"))).toHaveLength(1);
+    // The dot goes while the card is selected; screen readers still hear that it is playable.
+    fireEvent.click(marked[0]!);
+    expect(marked[0]!.hasAttribute("data-playable")).toBe(false);
+    expect(marked[0]!.getAttribute("aria-description")).toBe("playable");
+    fireEvent.click(marked[0]!);
+    expect(marked[0]!.hasAttribute("data-playable")).toBe(true);
     unmount();
 
     show(<Table {...props({ ...onTable, whoseTurn: 1 })} />);
