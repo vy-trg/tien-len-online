@@ -2,6 +2,7 @@ import {
   chooseEasyMove,
   fullDeck,
   legalPlays,
+  nobodyHasPlayed,
   shuffle,
   startFirstGame,
   startLaterGame,
@@ -26,6 +27,16 @@ export const browserRandomInt: RandomInt = (maxExclusive) => {
   return (draw[0] as number) % maxExclusive;
 };
 
+/**
+ * Random, not counted: a count would start over after a reload and meet an id this tab remembers.
+ * crypto.randomUUID is missing on plain http, such as on a phone in the same Wi-Fi.
+ */
+const newGameId = (): string => `local:${crypto.getRandomValues(new Uint32Array(2)).join("-")}`;
+
+/** The same pace as bots at a real table, which also wait for the deal before the first move. */
+export const botWaitMs = ({ game }: Practice): number =>
+  600 + browserRandomInt(301) + (nobodyHasPlayed(game) ? 1400 : 0);
+
 /** `previousFinishOrder` is given for "Play again": last game's winner leads. */
 export function startPractice(
   rand: RandomInt = browserRandomInt,
@@ -38,7 +49,7 @@ export function startPractice(
   const game = previousFinishOrder
     ? startLaterGame(hands, previousFinishOrder)
     : startFirstGame(hands);
-  return { game, tableIsChop: false, round: [] };
+  return { id: newGameId(), game, tableIsChop: false, round: [] };
 }
 
 /** The move of the bot whose turn it is. */

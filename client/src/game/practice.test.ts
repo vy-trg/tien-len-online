@@ -1,7 +1,17 @@
+import { webcrypto } from "node:crypto";
 import { applyAction, cardValue, isGameOver } from "@tien-len/rules";
+import { localView } from "./localView";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { seededRandomInt } from "../../../server/src/game/prng";
-import { act, botAct, browserRandomInt, startPractice, suggest, type Practice } from "./practice";
+import {
+  act,
+  botAct,
+  botWaitMs,
+  browserRandomInt,
+  startPractice,
+  suggest,
+  type Practice,
+} from "./practice";
 
 /** Seat 0 follows every hint (or passes), the bots play themselves. */
 function playOut(start: Practice): Practice {
@@ -28,6 +38,24 @@ describe("practice game", () => {
     expect(game.hands.map((h) => h.length)).toEqual([13, 13, 13, 13]);
     expect(new Set(game.hands.flat().map(cardValue)).size).toBe(52);
     expect(game.requiredCard).toEqual({ rank: 3, suit: 0 });
+  });
+
+  it("bots leave time for the deal, before the first move only", () => {
+    const start = startPractice(seededRandomInt(1));
+    expect(botWaitMs(start)).toBeGreaterThanOrEqual(2000);
+    expect(botWaitMs(start)).toBeLessThanOrEqual(2300);
+    expect(botWaitMs(botAct(start))).toBeLessThanOrEqual(900);
+  });
+
+  it("each game has its own id, which its moves keep, also without crypto.randomUUID", () => {
+    vi.stubGlobal("crypto", {
+      getRandomValues: (a: Uint32Array<ArrayBuffer>) => webcrypto.getRandomValues(a),
+    });
+    const [one, two] = [startPractice(), startPractice()];
+    const id = (practice: Practice) => localView(practice, "Me").gameId;
+    expect(id(one)).not.toBe(id(two));
+    expect(id(playOut(one))).toBe(id(one));
+    vi.unstubAllGlobals();
   });
 
   it("100 seeded games reach the end, and every hint on the way is legal", () => {

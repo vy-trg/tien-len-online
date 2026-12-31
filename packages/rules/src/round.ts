@@ -87,6 +87,15 @@ export function startLaterGame(
 
 export const isGameOver = (state: GameState): boolean => state.finished.length >= state.seats;
 
+const HAND_SIZE = 13;
+
+/**
+ * Whether the game still waits for its very first play. A player who left before it does not matter:
+ * their cards stay in `hands`.
+ */
+export const nobodyHasPlayed = (state: GameState): boolean =>
+  state.hands.every((hand) => hand.length === HAND_SIZE);
+
 /** Next seat counter-clockwise after `from` that satisfies `ok`, or undefined if none does. */
 function findSeat(from: number, seats: number, ok: (seat: number) => boolean): number | undefined {
   let seat = from;
