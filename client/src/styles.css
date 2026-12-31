@@ -1004,11 +1004,17 @@ input[aria-invalid="true"] {
   opacity: 0.5;
 }
 
-/* Exactly over the border of the circle. */
+/*
+ * Exactly over the border of the circle. It needs a size of its own: between two insets Safari
+ * makes an svg as large as the box inside the border. Centred, because browsers round the border.
+ */
 .ring {
   position: absolute;
-  inset: calc(var(--avatar) * -0.09);
-  transform: rotate(-90deg);
+  top: 50%;
+  left: 50%;
+  width: var(--avatar);
+  height: var(--avatar);
+  transform: translate(-50%, -50%) rotate(-90deg);
 }
 
 .ring-time {
