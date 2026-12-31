@@ -1059,9 +1059,8 @@ input[aria-invalid="true"] {
 .card-back {
   flex: none;
   width: var(--back-w);
-  border: 1px solid var(--felt-ink);
-  border-radius: 3px;
-  background: var(--card-back);
+  border-radius: 8%/5.7%;
+  background: url("/cards/back.svg") center / 100% 100%;
   box-shadow: 0 0 0 1px var(--felt-deep);
 }
 

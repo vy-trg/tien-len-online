@@ -64,7 +64,7 @@ export function TableCard({ card, offset }: { card: Card; offset: number }) {
   );
 }
 
-/** Drawn with CSS only; no image file. */
+/** The lotus of /cards/back.svg, set in the CSS. */
 export function CardBack() {
   return <span className="card-back" aria-hidden="true" />;
 }
