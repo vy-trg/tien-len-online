@@ -135,6 +135,7 @@
   "error.PAUSE_NOT_ALLOWED": "Chỉ người còn bài mới được tạm dừng.",
   "error.NOT_YOUR_PAUSE": "Chỉ người đã tạm dừng mới được cho ván tiếp tục.",
   "error.NOT_ENOUGH_PLAYERS": "Cần ít nhất 2 người chơi.",
+  "error.CANNOT_REPLACE": "Không đổi được nữa.",
   "error.NOT_IN_ROOM": "Bạn không ở trong phòng nào.",
   "error.ALREADY_IN_ROOM": "Bạn đã ở trong một phòng.",
   "error.INVALID_TOKEN": "Không thể khôi phục chỗ ngồi của bạn.",

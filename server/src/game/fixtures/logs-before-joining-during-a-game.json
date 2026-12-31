@@ -1,0 +1,1060 @@
+[
+  {
+    "events": [
+      { "type": "GameCreated", "payload": { "turnSeconds": 30 } },
+      {
+        "type": "PlayerJoined",
+        "payload": {
+          "seat": 0,
+          "name": "P0",
+          "tokenHash": "hash-0"
+        }
+      },
+      {
+        "type": "PlayerJoined",
+        "payload": {
+          "seat": 1,
+          "name": "P1",
+          "tokenHash": "hash-1"
+        }
+      },
+      {
+        "type": "PlayerJoined",
+        "payload": {
+          "seat": 2,
+          "name": "P2",
+          "tokenHash": "hash-2"
+        }
+      },
+      {
+        "type": "PlayerJoined",
+        "payload": {
+          "seat": 3,
+          "name": "P3",
+          "tokenHash": "hash-3"
+        }
+      },
+      {
+        "type": "GameStarted",
+        "payload": {
+          "hands": [
+            [
+              { "rank": 13, "suit": 2 },
+              { "rank": 14, "suit": 2 },
+              { "rank": 13, "suit": 0 },
+              { "rank": 3, "suit": 2 },
+              { "rank": 6, "suit": 3 },
+              { "rank": 6, "suit": 2 },
+              { "rank": 12, "suit": 1 },
+              { "rank": 10, "suit": 1 },
+              { "rank": 8, "suit": 2 },
+              { "rank": 14, "suit": 1 },
+              { "rank": 7, "suit": 3 },
+              { "rank": 7, "suit": 0 },
+              { "rank": 12, "suit": 0 }
+            ],
+            [
+              { "rank": 11, "suit": 2 },
+              { "rank": 6, "suit": 1 },
+              { "rank": 13, "suit": 3 },
+              { "rank": 14, "suit": 0 },
+              { "rank": 14, "suit": 3 },
+              { "rank": 8, "suit": 1 },
+              { "rank": 10, "suit": 3 },
+              { "rank": 10, "suit": 0 },
+              { "rank": 7, "suit": 2 },
+              { "rank": 3, "suit": 1 },
+              { "rank": 4, "suit": 1 },
+              { "rank": 9, "suit": 0 },
+              { "rank": 6, "suit": 0 }
+            ],
+            [
+              { "rank": 3, "suit": 3 },
+              { "rank": 4, "suit": 3 },
+              { "rank": 4, "suit": 2 },
+              { "rank": 15, "suit": 3 },
+              { "rank": 12, "suit": 2 },
+              { "rank": 5, "suit": 0 },
+              { "rank": 8, "suit": 3 },
+              { "rank": 9, "suit": 1 },
+              { "rank": 15, "suit": 1 },
+              { "rank": 13, "suit": 1 },
+              { "rank": 5, "suit": 3 },
+              { "rank": 7, "suit": 1 },
+              { "rank": 3, "suit": 0 }
+            ],
+            [
+              { "rank": 9, "suit": 2 },
+              { "rank": 15, "suit": 0 },
+              { "rank": 11, "suit": 0 },
+              { "rank": 5, "suit": 1 },
+              { "rank": 15, "suit": 2 },
+              { "rank": 8, "suit": 0 },
+              { "rank": 11, "suit": 1 },
+              { "rank": 9, "suit": 3 },
+              { "rank": 4, "suit": 0 },
+              { "rank": 10, "suit": 2 },
+              { "rank": 5, "suit": 2 },
+              { "rank": 12, "suit": 3 },
+              { "rank": 11, "suit": 3 }
+            ]
+          ],
+          "leader": 2,
+          "requiredCard": { "rank": 3, "suit": 0 }
+        }
+      },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 3, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 3, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 3, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 4, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 4, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 6, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 6, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 8, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 8, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 9, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 10, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 10, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 12, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 13, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 14, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 15, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 15, "suit": 1 }] } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Passed", "payload": { "seat": 0 } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 15, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 15, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 3 } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 3, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 4, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 6, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 9, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 13, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 14, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 14, "suit": 2 }] } },
+      { "type": "Passed", "payload": { "seat": 3 } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 14, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 0 } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 6, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 7, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 9, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 10, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 12, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 12, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 13, "suit": 0 }] } },
+      { "type": "Passed", "payload": { "seat": 3 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 7, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 11, "suit": 0 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 11, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 12, "suit": 1 }] } },
+      { "type": "Passed", "payload": { "seat": 3 } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 8, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 11, "suit": 1 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 13, "suit": 2 }] } },
+      { "type": "Passed", "payload": { "seat": 3 } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 5, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 5, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 7, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 11, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 5, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 7, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 8, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 9, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 10, "suit": 3 }] } },
+      { "type": "GameFinished", "payload": { "finishOrder": [0, 3, 1, 2] } },
+      {
+        "type": "GameStarted",
+        "payload": {
+          "hands": [
+            [
+              { "rank": 4, "suit": 1 },
+              { "rank": 6, "suit": 2 },
+              { "rank": 8, "suit": 0 },
+              { "rank": 5, "suit": 1 },
+              { "rank": 12, "suit": 1 },
+              { "rank": 14, "suit": 2 },
+              { "rank": 10, "suit": 2 },
+              { "rank": 5, "suit": 3 },
+              { "rank": 9, "suit": 1 },
+              { "rank": 15, "suit": 1 },
+              { "rank": 9, "suit": 0 },
+              { "rank": 4, "suit": 3 },
+              { "rank": 7, "suit": 3 }
+            ],
+            [
+              { "rank": 15, "suit": 2 },
+              { "rank": 11, "suit": 0 },
+              { "rank": 11, "suit": 3 },
+              { "rank": 6, "suit": 1 },
+              { "rank": 4, "suit": 0 },
+              { "rank": 8, "suit": 1 },
+              { "rank": 5, "suit": 2 },
+              { "rank": 4, "suit": 2 },
+              { "rank": 12, "suit": 2 },
+              { "rank": 13, "suit": 0 },
+              { "rank": 7, "suit": 0 },
+              { "rank": 12, "suit": 0 },
+              { "rank": 10, "suit": 0 }
+            ],
+            [
+              { "rank": 8, "suit": 2 },
+              { "rank": 11, "suit": 1 },
+              { "rank": 13, "suit": 2 },
+              { "rank": 11, "suit": 2 },
+              { "rank": 10, "suit": 1 },
+              { "rank": 8, "suit": 3 },
+              { "rank": 3, "suit": 1 },
+              { "rank": 13, "suit": 1 },
+              { "rank": 14, "suit": 3 },
+              { "rank": 7, "suit": 2 },
+              { "rank": 9, "suit": 3 },
+              { "rank": 3, "suit": 3 },
+              { "rank": 3, "suit": 2 }
+            ],
+            [
+              { "rank": 9, "suit": 2 },
+              { "rank": 14, "suit": 1 },
+              { "rank": 10, "suit": 3 },
+              { "rank": 6, "suit": 3 },
+              { "rank": 3, "suit": 0 },
+              { "rank": 14, "suit": 0 },
+              { "rank": 15, "suit": 0 },
+              { "rank": 12, "suit": 3 },
+              { "rank": 5, "suit": 0 },
+              { "rank": 6, "suit": 0 },
+              { "rank": 13, "suit": 3 },
+              { "rank": 15, "suit": 3 },
+              { "rank": 7, "suit": 1 }
+            ]
+          ],
+          "leader": 0,
+          "requiredCard": null
+        }
+      },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 4, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 5, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 7, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 8, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 9, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 9, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 9, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 10, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 10, "suit": 2 }] } },
+      { "type": "PlayerLeft", "payload": { "seat": 1, "phase": "playing" } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 10, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 11, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 12, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 12, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 13, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 14, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 15, "suit": 0 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 15, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 15, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 0 } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 3, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 3, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 4, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 6, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 8, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 9, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 13, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 14, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 0 } },
+      { "type": "Passed", "payload": { "seat": 3 } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 3, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 5, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 6, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 8, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 0 } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 14, "suit": 0 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 7, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 10, "suit": 1 }] } },
+      { "type": "Passed", "payload": { "seat": 0 } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 14, "suit": 1 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 3, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 5, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 11, "suit": 2 }] } },
+      { "type": "Passed", "payload": { "seat": 0 } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 13, "suit": 2 }] } },
+      { "type": "GameFinished", "payload": { "finishOrder": [3, 2, 0, 1] } },
+      { "type": "PlayerLeft", "payload": { "seat": 0, "phase": "finished", "host": 2 } },
+      {
+        "type": "PlayerJoined",
+        "payload": { "seat": 4, "name": "Bot 1", "bot": true, "difficulty": "medium" }
+      },
+      {
+        "type": "GameStarted",
+        "payload": {
+          "hands": [
+            [
+              { "rank": 13, "suit": 0 },
+              { "rank": 8, "suit": 3 },
+              { "rank": 15, "suit": 2 },
+              { "rank": 12, "suit": 2 },
+              { "rank": 9, "suit": 3 },
+              { "rank": 13, "suit": 3 },
+              { "rank": 9, "suit": 2 },
+              { "rank": 10, "suit": 1 },
+              { "rank": 14, "suit": 1 },
+              { "rank": 7, "suit": 1 },
+              { "rank": 3, "suit": 1 },
+              { "rank": 15, "suit": 3 },
+              { "rank": 12, "suit": 3 }
+            ],
+            [
+              { "rank": 5, "suit": 2 },
+              { "rank": 6, "suit": 1 },
+              { "rank": 5, "suit": 1 },
+              { "rank": 7, "suit": 0 },
+              { "rank": 5, "suit": 3 },
+              { "rank": 9, "suit": 1 },
+              { "rank": 4, "suit": 2 },
+              { "rank": 11, "suit": 3 },
+              { "rank": 9, "suit": 0 },
+              { "rank": 6, "suit": 3 },
+              { "rank": 14, "suit": 0 },
+              { "rank": 3, "suit": 0 },
+              { "rank": 14, "suit": 2 }
+            ],
+            [
+              { "rank": 13, "suit": 1 },
+              { "rank": 15, "suit": 1 },
+              { "rank": 10, "suit": 0 },
+              { "rank": 10, "suit": 2 },
+              { "rank": 12, "suit": 1 },
+              { "rank": 8, "suit": 1 },
+              { "rank": 5, "suit": 0 },
+              { "rank": 12, "suit": 0 },
+              { "rank": 6, "suit": 0 },
+              { "rank": 3, "suit": 3 },
+              { "rank": 8, "suit": 2 },
+              { "rank": 4, "suit": 3 },
+              { "rank": 11, "suit": 0 }
+            ]
+          ],
+          "leader": 1,
+          "requiredCard": null,
+          "seats": [2, 3, 4]
+        }
+      },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 3, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 3, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 10, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 11, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 12, "suit": 2 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 14, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 14, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 14, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 15, "suit": 2 }] } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 7, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 12, "suit": 0 }] } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 12, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 8, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 9, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 9, "suit": 2 }] } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 9, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 10, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 15, "suit": 1 }] } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 15, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 13, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 13, "suit": 1 }] } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 13, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      {
+        "type": "Played",
+        "payload": {
+          "seat": 2,
+          "cards": [
+            { "rank": 3, "suit": 3 },
+            { "rank": 4, "suit": 3 },
+            { "rank": 5, "suit": 0 },
+            { "rank": 6, "suit": 0 }
+          ]
+        }
+      },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      {
+        "type": "Played",
+        "payload": {
+          "seat": 2,
+          "cards": [
+            { "rank": 8, "suit": 1 },
+            { "rank": 8, "suit": 2 }
+          ]
+        }
+      },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      {
+        "type": "Played",
+        "payload": {
+          "seat": 2,
+          "cards": [
+            { "rank": 10, "suit": 2 },
+            { "rank": 11, "suit": 0 },
+            { "rank": 12, "suit": 1 }
+          ]
+        }
+      },
+      { "type": "GameFinished", "payload": { "finishOrder": [0, 2, 1] } }
+    ],
+    "state": {
+      "phase": "finished",
+      "host": 0,
+      "players": [
+        {
+          "seat": 0,
+          "name": "P2",
+          "tokenHash": "hash-2",
+          "bot": false,
+          "difficulty": null,
+          "left": false,
+          "score": 1
+        },
+        {
+          "seat": 1,
+          "name": "P3",
+          "tokenHash": "hash-3",
+          "bot": false,
+          "difficulty": null,
+          "left": false,
+          "score": 1
+        },
+        {
+          "seat": 2,
+          "name": "Bot 1",
+          "tokenHash": null,
+          "bot": true,
+          "difficulty": "medium",
+          "left": false,
+          "score": 0
+        }
+      ],
+      "game": {
+        "seats": 3,
+        "hands": [
+          [],
+          [
+            { "rank": 5, "suit": 2 },
+            { "rank": 6, "suit": 1 },
+            { "rank": 5, "suit": 1 },
+            { "rank": 7, "suit": 0 },
+            { "rank": 5, "suit": 3 },
+            { "rank": 9, "suit": 1 },
+            { "rank": 4, "suit": 2 },
+            { "rank": 6, "suit": 3 }
+          ],
+          []
+        ],
+        "whoseTurn": 2,
+        "table": {
+          "seat": 2,
+          "cards": [
+            { "rank": 10, "suit": 2 },
+            { "rank": 11, "suit": 0 },
+            { "rank": 12, "suit": 1 }
+          ],
+          "combo": { "type": "straight", "length": 3, "high": { "rank": 12, "suit": 1 } }
+        },
+        "passed": [],
+        "finished": [0, 2, 1],
+        "isFirstGameFirstPlay": false,
+        "requiredCard": null
+      },
+      "gameNumber": 3,
+      "stats": [
+        { "roundsWon": 6, "chops": 0 },
+        { "roundsWon": 0, "chops": 0 },
+        { "roundsWon": 3, "chops": 0 }
+      ],
+      "tableIsChop": false,
+      "played": [
+        { "rank": 3, "suit": 0 },
+        { "rank": 3, "suit": 1 },
+        { "rank": 10, "suit": 0 },
+        { "rank": 11, "suit": 3 },
+        { "rank": 12, "suit": 2 },
+        { "rank": 14, "suit": 0 },
+        { "rank": 14, "suit": 1 },
+        { "rank": 14, "suit": 2 },
+        { "rank": 15, "suit": 2 },
+        { "rank": 7, "suit": 1 },
+        { "rank": 12, "suit": 0 },
+        { "rank": 12, "suit": 3 },
+        { "rank": 8, "suit": 3 },
+        { "rank": 9, "suit": 0 },
+        { "rank": 9, "suit": 2 },
+        { "rank": 9, "suit": 3 },
+        { "rank": 10, "suit": 1 },
+        { "rank": 15, "suit": 1 },
+        { "rank": 15, "suit": 3 },
+        { "rank": 13, "suit": 0 },
+        { "rank": 13, "suit": 1 },
+        { "rank": 13, "suit": 3 },
+        { "rank": 3, "suit": 3 },
+        { "rank": 4, "suit": 3 },
+        { "rank": 5, "suit": 0 },
+        { "rank": 6, "suit": 0 },
+        { "rank": 8, "suit": 1 },
+        { "rank": 8, "suit": 2 },
+        { "rank": 10, "suit": 2 },
+        { "rank": 11, "suit": 0 },
+        { "rank": 12, "suit": 1 }
+      ],
+      "round": [],
+      "turnSeconds": 30
+    }
+  },
+  {
+    "events": [
+      { "type": "GameCreated", "payload": { "turnSeconds": 30 } },
+      {
+        "type": "PlayerJoined",
+        "payload": {
+          "seat": 0,
+          "name": "P0",
+          "tokenHash": "hash-4"
+        }
+      },
+      {
+        "type": "PlayerJoined",
+        "payload": {
+          "seat": 1,
+          "name": "P1",
+          "tokenHash": "hash-5"
+        }
+      },
+      {
+        "type": "PlayerJoined",
+        "payload": {
+          "seat": 2,
+          "name": "P2",
+          "tokenHash": "hash-6"
+        }
+      },
+      {
+        "type": "PlayerJoined",
+        "payload": {
+          "seat": 3,
+          "name": "P3",
+          "tokenHash": "hash-7"
+        }
+      },
+      { "type": "MatchSet", "payload": { "target": 10 } },
+      {
+        "type": "GameStarted",
+        "payload": {
+          "hands": [
+            [
+              { "rank": 13, "suit": 2 },
+              { "rank": 14, "suit": 2 },
+              { "rank": 13, "suit": 0 },
+              { "rank": 3, "suit": 2 },
+              { "rank": 6, "suit": 3 },
+              { "rank": 6, "suit": 2 },
+              { "rank": 12, "suit": 1 },
+              { "rank": 10, "suit": 1 },
+              { "rank": 8, "suit": 2 },
+              { "rank": 14, "suit": 1 },
+              { "rank": 7, "suit": 3 },
+              { "rank": 7, "suit": 0 },
+              { "rank": 12, "suit": 0 }
+            ],
+            [
+              { "rank": 11, "suit": 2 },
+              { "rank": 6, "suit": 1 },
+              { "rank": 13, "suit": 3 },
+              { "rank": 14, "suit": 0 },
+              { "rank": 14, "suit": 3 },
+              { "rank": 8, "suit": 1 },
+              { "rank": 10, "suit": 3 },
+              { "rank": 10, "suit": 0 },
+              { "rank": 7, "suit": 2 },
+              { "rank": 3, "suit": 1 },
+              { "rank": 4, "suit": 1 },
+              { "rank": 9, "suit": 0 },
+              { "rank": 6, "suit": 0 }
+            ],
+            [
+              { "rank": 3, "suit": 3 },
+              { "rank": 4, "suit": 3 },
+              { "rank": 4, "suit": 2 },
+              { "rank": 15, "suit": 3 },
+              { "rank": 12, "suit": 2 },
+              { "rank": 5, "suit": 0 },
+              { "rank": 8, "suit": 3 },
+              { "rank": 9, "suit": 1 },
+              { "rank": 15, "suit": 1 },
+              { "rank": 13, "suit": 1 },
+              { "rank": 5, "suit": 3 },
+              { "rank": 7, "suit": 1 },
+              { "rank": 3, "suit": 0 }
+            ],
+            [
+              { "rank": 9, "suit": 2 },
+              { "rank": 15, "suit": 0 },
+              { "rank": 11, "suit": 0 },
+              { "rank": 5, "suit": 1 },
+              { "rank": 15, "suit": 2 },
+              { "rank": 8, "suit": 0 },
+              { "rank": 11, "suit": 1 },
+              { "rank": 9, "suit": 3 },
+              { "rank": 4, "suit": 0 },
+              { "rank": 10, "suit": 2 },
+              { "rank": 5, "suit": 2 },
+              { "rank": 12, "suit": 3 },
+              { "rank": 11, "suit": 3 }
+            ]
+          ],
+          "leader": 2,
+          "requiredCard": { "rank": 3, "suit": 0 }
+        }
+      },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 3, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 3, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 3, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 4, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 4, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 6, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 6, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 8, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 8, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 9, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 10, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 10, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 12, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 13, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 14, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 15, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 15, "suit": 1 }] } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Passed", "payload": { "seat": 0 } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 15, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 15, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 3 } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 3, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 4, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 6, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 9, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 13, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 14, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 14, "suit": 2 }] } },
+      { "type": "Passed", "payload": { "seat": 3 } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 14, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 0 } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 6, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 7, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 9, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 10, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 12, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 12, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 13, "suit": 0 }] } },
+      { "type": "Passed", "payload": { "seat": 3 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 7, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 11, "suit": 0 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 11, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 12, "suit": 1 }] } },
+      { "type": "Passed", "payload": { "seat": 3 } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 8, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 11, "suit": 1 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 13, "suit": 2 }] } },
+      { "type": "Passed", "payload": { "seat": 3 } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 5, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 5, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 7, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 11, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 5, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 7, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 8, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 9, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 10, "suit": 3 }] } },
+      { "type": "GameFinished", "payload": { "finishOrder": [0, 3, 1, 2] } },
+      {
+        "type": "GameStarted",
+        "payload": {
+          "hands": [
+            [
+              { "rank": 4, "suit": 1 },
+              { "rank": 6, "suit": 2 },
+              { "rank": 8, "suit": 0 },
+              { "rank": 5, "suit": 1 },
+              { "rank": 12, "suit": 1 },
+              { "rank": 14, "suit": 2 },
+              { "rank": 10, "suit": 2 },
+              { "rank": 5, "suit": 3 },
+              { "rank": 9, "suit": 1 },
+              { "rank": 15, "suit": 1 },
+              { "rank": 9, "suit": 0 },
+              { "rank": 4, "suit": 3 },
+              { "rank": 7, "suit": 3 }
+            ],
+            [
+              { "rank": 15, "suit": 2 },
+              { "rank": 11, "suit": 0 },
+              { "rank": 11, "suit": 3 },
+              { "rank": 6, "suit": 1 },
+              { "rank": 4, "suit": 0 },
+              { "rank": 8, "suit": 1 },
+              { "rank": 5, "suit": 2 },
+              { "rank": 4, "suit": 2 },
+              { "rank": 12, "suit": 2 },
+              { "rank": 13, "suit": 0 },
+              { "rank": 7, "suit": 0 },
+              { "rank": 12, "suit": 0 },
+              { "rank": 10, "suit": 0 }
+            ],
+            [
+              { "rank": 8, "suit": 2 },
+              { "rank": 11, "suit": 1 },
+              { "rank": 13, "suit": 2 },
+              { "rank": 11, "suit": 2 },
+              { "rank": 10, "suit": 1 },
+              { "rank": 8, "suit": 3 },
+              { "rank": 3, "suit": 1 },
+              { "rank": 13, "suit": 1 },
+              { "rank": 14, "suit": 3 },
+              { "rank": 7, "suit": 2 },
+              { "rank": 9, "suit": 3 },
+              { "rank": 3, "suit": 3 },
+              { "rank": 3, "suit": 2 }
+            ],
+            [
+              { "rank": 9, "suit": 2 },
+              { "rank": 14, "suit": 1 },
+              { "rank": 10, "suit": 3 },
+              { "rank": 6, "suit": 3 },
+              { "rank": 3, "suit": 0 },
+              { "rank": 14, "suit": 0 },
+              { "rank": 15, "suit": 0 },
+              { "rank": 12, "suit": 3 },
+              { "rank": 5, "suit": 0 },
+              { "rank": 6, "suit": 0 },
+              { "rank": 13, "suit": 3 },
+              { "rank": 15, "suit": 3 },
+              { "rank": 7, "suit": 1 }
+            ]
+          ],
+          "leader": 0,
+          "requiredCard": null
+        }
+      },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 4, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 5, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 7, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 8, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 9, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 9, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 9, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 10, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 10, "suit": 2 }] } },
+      { "type": "PlayerLeft", "payload": { "seat": 1, "phase": "playing" } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 10, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 11, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 12, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 12, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 13, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 14, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 15, "suit": 0 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 15, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 15, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 0 } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 3, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 3, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 4, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 6, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 8, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 9, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 13, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 14, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 0 } },
+      { "type": "Passed", "payload": { "seat": 3 } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 3, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 5, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 6, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 8, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 0 } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 14, "suit": 0 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 7, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 10, "suit": 1 }] } },
+      { "type": "Passed", "payload": { "seat": 0 } },
+      { "type": "Played", "payload": { "seat": 3, "cards": [{ "rank": 14, "suit": 1 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 3, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 5, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 11, "suit": 2 }] } },
+      { "type": "Passed", "payload": { "seat": 0 } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 13, "suit": 2 }] } },
+      { "type": "GameFinished", "payload": { "finishOrder": [3, 2, 0, 1] } },
+      { "type": "PlayerLeft", "payload": { "seat": 0, "phase": "finished", "host": 2 } },
+      {
+        "type": "PlayerJoined",
+        "payload": { "seat": 4, "name": "Bot 1", "bot": true, "difficulty": "medium" }
+      },
+      {
+        "type": "GameStarted",
+        "payload": {
+          "hands": [
+            [
+              { "rank": 13, "suit": 0 },
+              { "rank": 8, "suit": 3 },
+              { "rank": 15, "suit": 2 },
+              { "rank": 12, "suit": 2 },
+              { "rank": 9, "suit": 3 },
+              { "rank": 13, "suit": 3 },
+              { "rank": 9, "suit": 2 },
+              { "rank": 10, "suit": 1 },
+              { "rank": 14, "suit": 1 },
+              { "rank": 7, "suit": 1 },
+              { "rank": 3, "suit": 1 },
+              { "rank": 15, "suit": 3 },
+              { "rank": 12, "suit": 3 }
+            ],
+            [
+              { "rank": 5, "suit": 2 },
+              { "rank": 6, "suit": 1 },
+              { "rank": 5, "suit": 1 },
+              { "rank": 7, "suit": 0 },
+              { "rank": 5, "suit": 3 },
+              { "rank": 9, "suit": 1 },
+              { "rank": 4, "suit": 2 },
+              { "rank": 11, "suit": 3 },
+              { "rank": 9, "suit": 0 },
+              { "rank": 6, "suit": 3 },
+              { "rank": 14, "suit": 0 },
+              { "rank": 3, "suit": 0 },
+              { "rank": 14, "suit": 2 }
+            ],
+            [
+              { "rank": 13, "suit": 1 },
+              { "rank": 15, "suit": 1 },
+              { "rank": 10, "suit": 0 },
+              { "rank": 10, "suit": 2 },
+              { "rank": 12, "suit": 1 },
+              { "rank": 8, "suit": 1 },
+              { "rank": 5, "suit": 0 },
+              { "rank": 12, "suit": 0 },
+              { "rank": 6, "suit": 0 },
+              { "rank": 3, "suit": 3 },
+              { "rank": 8, "suit": 2 },
+              { "rank": 4, "suit": 3 },
+              { "rank": 11, "suit": 0 }
+            ]
+          ],
+          "leader": 1,
+          "requiredCard": null,
+          "seats": [2, 3, 4]
+        }
+      },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 3, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 3, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 10, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 11, "suit": 3 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 12, "suit": 2 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 14, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 14, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 14, "suit": 2 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 15, "suit": 2 }] } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 7, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 12, "suit": 0 }] } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 12, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 8, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 1, "cards": [{ "rank": 9, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 9, "suit": 2 }] } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 9, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 10, "suit": 1 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 15, "suit": 1 }] } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 15, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 13, "suit": 0 }] } },
+      { "type": "Played", "payload": { "seat": 2, "cards": [{ "rank": 13, "suit": 1 }] } },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      { "type": "Played", "payload": { "seat": 0, "cards": [{ "rank": 13, "suit": 3 }] } },
+      { "type": "Passed", "payload": { "seat": 2 } },
+      {
+        "type": "Played",
+        "payload": {
+          "seat": 2,
+          "cards": [
+            { "rank": 3, "suit": 3 },
+            { "rank": 4, "suit": 3 },
+            { "rank": 5, "suit": 0 },
+            { "rank": 6, "suit": 0 }
+          ]
+        }
+      },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      {
+        "type": "Played",
+        "payload": {
+          "seat": 2,
+          "cards": [
+            { "rank": 8, "suit": 1 },
+            { "rank": 8, "suit": 2 }
+          ]
+        }
+      },
+      { "type": "Passed", "payload": { "seat": 1 } },
+      {
+        "type": "Played",
+        "payload": {
+          "seat": 2,
+          "cards": [
+            { "rank": 10, "suit": 2 },
+            { "rank": 11, "suit": 0 },
+            { "rank": 12, "suit": 1 }
+          ]
+        }
+      },
+      { "type": "GameFinished", "payload": { "finishOrder": [0, 2, 1] } }
+    ],
+    "state": {
+      "phase": "finished",
+      "host": 0,
+      "players": [
+        {
+          "seat": 0,
+          "name": "P2",
+          "tokenHash": "hash-6",
+          "bot": false,
+          "difficulty": null,
+          "left": false,
+          "score": 0
+        },
+        {
+          "seat": 1,
+          "name": "P3",
+          "tokenHash": "hash-7",
+          "bot": false,
+          "difficulty": null,
+          "left": false,
+          "score": 0
+        },
+        {
+          "seat": 2,
+          "name": "Bot 1",
+          "tokenHash": null,
+          "bot": true,
+          "difficulty": "medium",
+          "left": false,
+          "score": 0
+        }
+      ],
+      "game": {
+        "seats": 3,
+        "hands": [
+          [],
+          [
+            { "rank": 5, "suit": 2 },
+            { "rank": 6, "suit": 1 },
+            { "rank": 5, "suit": 1 },
+            { "rank": 7, "suit": 0 },
+            { "rank": 5, "suit": 3 },
+            { "rank": 9, "suit": 1 },
+            { "rank": 4, "suit": 2 },
+            { "rank": 6, "suit": 3 }
+          ],
+          []
+        ],
+        "whoseTurn": 2,
+        "table": {
+          "seat": 2,
+          "cards": [
+            { "rank": 10, "suit": 2 },
+            { "rank": 11, "suit": 0 },
+            { "rank": 12, "suit": 1 }
+          ],
+          "combo": { "type": "straight", "length": 3, "high": { "rank": 12, "suit": 1 } }
+        },
+        "passed": [],
+        "finished": [0, 2, 1],
+        "isFirstGameFirstPlay": false,
+        "requiredCard": null
+      },
+      "gameNumber": 3,
+      "stats": [
+        { "roundsWon": 6, "chops": 0 },
+        { "roundsWon": 0, "chops": 0 },
+        { "roundsWon": 3, "chops": 0 }
+      ],
+      "tableIsChop": false,
+      "played": [
+        { "rank": 3, "suit": 0 },
+        { "rank": 3, "suit": 1 },
+        { "rank": 10, "suit": 0 },
+        { "rank": 11, "suit": 3 },
+        { "rank": 12, "suit": 2 },
+        { "rank": 14, "suit": 0 },
+        { "rank": 14, "suit": 1 },
+        { "rank": 14, "suit": 2 },
+        { "rank": 15, "suit": 2 },
+        { "rank": 7, "suit": 1 },
+        { "rank": 12, "suit": 0 },
+        { "rank": 12, "suit": 3 },
+        { "rank": 8, "suit": 3 },
+        { "rank": 9, "suit": 0 },
+        { "rank": 9, "suit": 2 },
+        { "rank": 9, "suit": 3 },
+        { "rank": 10, "suit": 1 },
+        { "rank": 15, "suit": 1 },
+        { "rank": 15, "suit": 3 },
+        { "rank": 13, "suit": 0 },
+        { "rank": 13, "suit": 1 },
+        { "rank": 13, "suit": 3 },
+        { "rank": 3, "suit": 3 },
+        { "rank": 4, "suit": 3 },
+        { "rank": 5, "suit": 0 },
+        { "rank": 6, "suit": 0 },
+        { "rank": 8, "suit": 1 },
+        { "rank": 8, "suit": 2 },
+        { "rank": 10, "suit": 2 },
+        { "rank": 11, "suit": 0 },
+        { "rank": 12, "suit": 1 }
+      ],
+      "round": [],
+      "turnSeconds": 30,
+      "match": { "target": 10, "points": [5, 5, 2], "lastGame": [3, 0, 2], "winner": null }
+    }
+  }
+]

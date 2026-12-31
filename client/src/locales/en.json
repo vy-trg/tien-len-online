@@ -135,6 +135,7 @@
   "error.PAUSE_NOT_ALLOWED": "Only players who still have cards can pause.",
   "error.NOT_YOUR_PAUSE": "Only the player who paused can resume.",
   "error.NOT_ENOUGH_PLAYERS": "You need at least 2 players.",
+  "error.CANNOT_REPLACE": "That can't be changed any more.",
   "error.NOT_IN_ROOM": "You're not in a room.",
   "error.ALREADY_IN_ROOM": "You're already in a room.",
   "error.INVALID_TOKEN": "Your seat can't be restored.",

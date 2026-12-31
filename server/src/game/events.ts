@@ -25,6 +25,9 @@ export const TURN_SECONDS = [30, 45, 60] as const;
 export type TurnSeconds = (typeof TURN_SECONDS)[number];
 export const DEFAULT_TURN_SECONDS: TurnSeconds = 30;
 
+/** A seat number, or someone who waits for the next game and has none yet. */
+export type Place = number | { readonly waiting: number };
+
 export type GameEvent =
   /** Logs written before the turn timer existed have no turnSeconds: those rooms have no timer. */
   | { type: "GameCreated"; payload: { turnSeconds?: TurnSeconds } }
@@ -49,6 +52,8 @@ export type GameEvent =
         bot?: boolean;
         /** Bots only. Logs written before levels existed have none: those bots are "easy". */
         difficulty?: Difficulty;
+        /** Someone who left before is back: the hash of the token they had then. */
+        restores?: string;
       };
     }
   | {
@@ -57,18 +62,36 @@ export type GameEvent =
        * In the lobby (no `phase`) later seats shift down; see seatsAfterLeave. With
        * a `phase`, the room's phase at that moment, seat numbers stay until the next game and the
        * seat is only marked left. `host` names the new host when the host leaves; the server picks
-       * it using connection state, which the log does not hold.
+       * it using connection state, which the log does not hold. `waitingHost` is there instead when
+       * only people who wait are left.
        */
-      payload: { seat: number; phase?: "playing" | "finished"; host?: number };
+      payload: {
+        seat: number;
+        phase?: "playing" | "finished";
+        host?: number;
+        waitingHost?: number;
+      };
     }
+  /** Someone joined during or after a game, and is dealt in from the next one. */
+  | {
+      type: "WaiterJoined";
+      /** `restores` as for PlayerJoined. */
+      payload: { id: number; name: string; tokenHash: string; restores?: string };
+    }
+  /** `host`: who of the others that wait becomes host, if this one was. */
+  | { type: "WaiterLeft"; payload: { id: number; host?: number } }
+  /** The host's choice, on the Results screen: this one gets the seat of that bot. */
+  | { type: "BotPicked"; payload: { waiting: number; seat: number } }
+  /** The token of someone who is back was used again: same person, same place, new token. */
+  | { type: "TokenReplaced"; payload: { old: string; tokenHash: string } }
   | {
       type: "GameStarted";
       /**
        * requiredCard is null for every game after the first. `seats`, only there if someone has
-       * left since the last game, lists the seats that play on: the first becomes seat 0, and so
+       * left or joined since the last game, lists who plays on: the first becomes seat 0, and so
        * on. `hands` and `leader` use the new numbers.
        */
-      payload: { hands: Card[][]; leader: number; requiredCard: Card | null; seats?: number[] };
+      payload: { hands: Card[][]; leader: number; requiredCard: Card | null; seats?: Place[] };
     }
   /** `auto`: the server moved because the player's time ran out. */
   | { type: "Played"; payload: { seat: number; cards: Card[]; auto?: true } }
@@ -91,6 +114,25 @@ export interface Player {
   readonly left: boolean;
   /** Points over the finished games outside a match; a new bot starts at 0. */
   readonly score: number;
+  /** Hash of the token that brought this player back to the room. */
+  readonly cameWith?: string;
+}
+
+/** The points of someone who has no seat at the moment. */
+interface Kept {
+  readonly tokenHash: string;
+  /** As in Player. */
+  readonly score: number;
+  /** Points in the match that is on; 0 without one. */
+  readonly points: number;
+  /** Their seat in the game that is on or just over; that game still gives them its points. */
+  readonly seat: number | null;
+}
+
+export interface Waiter extends Kept {
+  readonly id: number;
+  readonly name: string;
+  readonly cameWith?: string;
 }
 
 export interface GameStats {
@@ -129,6 +171,16 @@ export interface RoomState {
   readonly autoMoves?: Readonly<Record<number, AutoMove>>;
   /** Missing when the room has no limit. */
   readonly match?: Match;
+  /** Who is dealt in from the next game, in the order they came. Empty in the lobby. */
+  readonly waiting: readonly Waiter[];
+  /** Waiters so far, so that no id is used twice. */
+  readonly waiterCount: number;
+  /** The one who waits and is host, once everyone with a seat has left. `host` is unused then. */
+  readonly waitingHost?: number;
+  /** By waiter, the seat of the bot the host chose for them. */
+  readonly picks: Readonly<Record<number, number>>;
+  /** People who left. Their token brings their points back, once. */
+  readonly former: readonly Kept[];
 }
 
 export const MAX_PLAYERS = 4;
@@ -140,21 +192,78 @@ const POINTS: Record<number, readonly number[]> = {
   4: [3, 1, -1, -3],
 };
 
-/** `seats`: the seat each player had before, by new seat. */
-const newGame = (state: RoomState, game: GameState, seats: readonly number[]): RoomState => ({
-  ...state,
-  host: seats.indexOf(state.host),
-  players: seats.map((old, seat) => ({ ...(state.players[old] as Player), seat })),
-  phase: "playing",
-  game,
-  gameNumber: state.gameNumber + 1,
-  stats: seats.map(() => ({ roundsWon: 0, chops: 0 })),
-  tableIsChop: false,
-  played: [],
-  round: [],
-  autoMoves: undefined,
-  ...(state.match && { match: startMatchGame(state.match, seats) }),
-});
+function newGame(state: RoomState, game: GameState, places: readonly Place[]): RoomState {
+  const { waitingHost, ...rest } = state;
+  const before = places.map((place) => {
+    if (typeof place !== "number") return state.waiting.find((w) => w.id === place.waiting)!;
+    return { ...state.players[place]!, points: state.match?.points?.[place] ?? 0 };
+  });
+  const players = before.map((b, seat): Player => {
+    const { name, tokenHash, score, cameWith } = b;
+    const { bot, difficulty } = "bot" in b ? b : { bot: false, difficulty: null };
+    const player = { seat, name, tokenHash, bot, difficulty, left: false, score };
+    return cameWith === undefined ? player : { ...player, cameWith };
+  });
+  const isHost = (place: Place) =>
+    typeof place === "number"
+      ? waitingHost === undefined && place === state.host
+      : place.waiting === waitingHost;
+  /** The game they left is history, and so is a match that was won. */
+  const matchOver = typeof state.match?.winner === "number";
+  const onward = <T extends Kept>(p: T): T => ({
+    ...p,
+    seat: null,
+    points: matchOver ? 0 : p.points,
+  });
+  return {
+    ...rest,
+    host: places.findIndex(isHost),
+    players,
+    phase: "playing",
+    game,
+    gameNumber: state.gameNumber + 1,
+    stats: places.map(() => ({ roundsWon: 0, chops: 0 })),
+    tableIsChop: false,
+    played: [],
+    round: [],
+    autoMoves: undefined,
+    ...(state.match && {
+      match: startMatchGame(
+        state.match,
+        before.map((b) => b.points),
+      ),
+    }),
+    waiting: state.waiting
+      .filter(({ id }) => !places.some((p) => typeof p !== "number" && p.waiting === id))
+      .map(onward),
+    picks: {},
+    former: state.former.map(onward),
+  };
+}
+
+const withoutPoints = <T extends Kept>(people: readonly T[]): T[] =>
+  people.map((p) => ({ ...p, points: 0 }));
+
+/** The game is over: gives everyone who left it, also those already back, what it gave them. */
+function settle(state: RoomState): RoomState {
+  const settled = <T extends Kept>(p: T): T =>
+    p.seat === null
+      ? p
+      : {
+          ...p,
+          score: state.players[p.seat]?.score ?? 0,
+          points: state.match?.points?.[p.seat] ?? 0,
+        };
+  return { ...state, waiting: state.waiting.map(settled), former: state.former.map(settled) };
+}
+
+/** Takes the points of whoever left with this token. After that the token is worth nothing. */
+function takeBack(state: RoomState, event: GameEvent, restores: string | undefined) {
+  if (restores === undefined) return { former: state.former, kept: null };
+  const kept = state.former.find((f) => f.tokenHash === restores);
+  if (!kept) fail(event, "nobody left with that token");
+  return { former: state.former.filter((f) => f !== kept), kept };
+}
 
 /**
  * Maps each remaining seat to its new seat when `leaving` goes: later seats shift down, so seats
@@ -172,6 +281,43 @@ export function seatsAfterLeave(players: readonly Player[], leaving: number): Ma
 
 /** The players who are in the next game, or already in this one, and did not leave. */
 export const staying = (players: readonly Player[]): Player[] => players.filter((p) => !p.left);
+
+/** Humans who are in the room, with a seat or waiting for one. Bots never make a room full. */
+export const humansIn = ({ players, waiting }: RoomState): number =>
+  staying(players).filter((p) => !p.bot).length + waiting.length;
+
+/** Everyone who wants to play the next game, bots included; can be more than there are seats. */
+export const wantToPlay = ({ players, waiting }: RoomState): number =>
+  staying(players).length + waiting.length;
+
+/**
+ * By waiter: the seat of the bot that makes room for them in the next game, or null for a free
+ * seat. Free seats go first. Then comes the host's choice, or else the bot that was added last.
+ */
+export function replacedBots(state: RoomState): Map<number, number | null> {
+  const { waiting, picks } = state;
+  const free = MAX_PLAYERS - staying(state.players).length;
+  const replacing = waiting.slice(free);
+  const picked = new Set(replacing.map((w) => picks[w.id]));
+  const others = state.players.filter((p) => p.bot && !p.left && !picked.has(p.seat));
+  return new Map(
+    waiting.map((w, i) => [w.id, i < free ? null : (picks[w.id] ?? others.pop()?.seat ?? null)]),
+  );
+}
+
+/** Who plays the next game, by new seat: the seats of now, with bots replaced, then new ones. */
+export function nextPlaces(state: RoomState): Place[] {
+  const replaced = replacedBots(state);
+  const inSeat = new Map([...replaced].map(([id, seat]) => [seat, id]));
+  const added = [...replaced].filter(([, seat]) => seat === null);
+  return [
+    ...staying(state.players).map(({ seat }) => {
+      const id = inSeat.get(seat);
+      return id === undefined ? seat : { waiting: id };
+    }),
+    ...added.map(([id]) => ({ waiting: id })),
+  ];
+}
 
 /** Lowest-numbered human who is still in the room, other than `except`. */
 function lowestHuman(players: readonly Player[], except: number): number | undefined {
@@ -197,6 +343,10 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
       played: [],
       round: [],
       turnSeconds: event.payload.turnSeconds,
+      waiting: [],
+      waiterCount: 0,
+      picks: {},
+      former: [],
     };
   }
   if (!state) fail(event, "no GameCreated before it");
@@ -209,7 +359,12 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
     case "MatchSet": {
       if (state.phase === "playing") fail(event, "a game is in progress");
       const { target } = event.payload;
-      return { ...state, match: target === null ? undefined : newMatch(target) };
+      return {
+        ...state,
+        match: target === null ? undefined : newMatch(target),
+        waiting: withoutPoints(state.waiting),
+        former: withoutPoints(state.former),
+      };
     }
     case "PlayerJoined": {
       const { seat, name, tokenHash, bot = false } = event.payload;
@@ -230,6 +385,8 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
         fail(event, "bad seat");
       }
       if (!bot && tokenHash === undefined) fail(event, "a human needs a token");
+      const { restores } = event.payload;
+      const { former, kept } = takeBack(state, event, restores);
       const player: Player = {
         seat,
         name,
@@ -237,28 +394,51 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
         bot,
         difficulty,
         left: false,
-        score: 0,
+        score: kept?.score ?? 0,
+        ...(restores !== undefined && { cameWith: restores }),
       };
-      return { ...state, players: [...state.players, player] };
+      return { ...state, former, players: [...state.players, player] };
     }
     case "PlayerLeft": {
       const { seat, phase, host } = event.payload;
       const leaver = state.players.find((p) => p.seat === seat);
       if (!leaver) fail(event, "no such seat");
+      const { tokenHash, score } = leaver;
+      const points = state.match?.points?.[seat] ?? 0;
+      const former =
+        tokenHash === null
+          ? state.former
+          : [
+              ...state.former,
+              { tokenHash, score, points, seat: state.phase === "lobby" ? null : seat },
+            ];
       if (state.phase !== "lobby") {
         if (phase !== state.phase) fail(event, "the phase does not match the room");
         if (leaver.bot || leaver.left) fail(event, "that seat has no human to leave");
         const players = state.players.map((p) =>
-          p.seat === seat ? { ...p, tokenHash: null, left: true } : p,
+          p.seat === seat ? { ...p, tokenHash: null, cameWith: undefined, left: true } : p,
         );
         if (host !== undefined && seat !== state.host) fail(event, "only the host hands over");
         if (host !== undefined && lowestHuman(players, seat) === undefined) {
           fail(event, "no human to host");
         }
+        const { waitingHost } = event.payload;
+        if (waitingHost !== undefined && !state.waiting.some((w) => w.id === waitingHost)) {
+          fail(event, "that host does not wait");
+        }
+        if (waitingHost !== undefined && lowestHuman(players, seat) !== undefined) {
+          fail(event, "someone with a seat can be host");
+        }
         const next = host ?? (seat === state.host ? lowestHuman(players, seat) : undefined);
         if (host !== undefined && players[host]?.bot !== false) fail(event, "host must be human");
         if (host !== undefined && players[host]?.left) fail(event, "host must still be here");
-        const left = { ...state, players, host: next ?? state.host };
+        const left = {
+          ...state,
+          players,
+          former,
+          host: next ?? state.host,
+          ...(waitingHost !== undefined && { waitingHost }),
+        };
         if (state.phase === "finished" || !state.game) return left;
         const { table } = state.game;
         const game = leaveGame(state.game, seat);
@@ -276,12 +456,71 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
         .filter((p) => newSeat.has(p.seat))
         .map((p) => ({ ...p, seat: newSeat.get(p.seat) as number }))
         .sort((a, b) => a.seat - b.seat);
-      return { ...state, players };
+      return { ...state, players, former };
+    }
+    case "WaiterJoined": {
+      const { id, name, tokenHash, restores } = event.payload;
+      if (state.phase === "lobby") fail(event, "no game to wait for");
+      if (id !== state.waiterCount) fail(event, "bad id");
+      if (humansIn(state) >= MAX_PLAYERS) fail(event, "the room is full");
+      const { former, kept } = takeBack(state, event, restores);
+      const { score, points, seat } = kept ?? { score: 0, points: 0, seat: null };
+      const waiter: Waiter = {
+        id,
+        name,
+        tokenHash,
+        score,
+        points,
+        seat,
+        ...(restores !== undefined && { cameWith: restores }),
+      };
+      return { ...state, former, waiting: [...state.waiting, waiter], waiterCount: id + 1 };
+    }
+    case "WaiterLeft": {
+      const { id, host } = event.payload;
+      const leaver = state.waiting.find((w) => w.id === id);
+      if (!leaver) fail(event, "nobody waits with that id");
+      const waiting = state.waiting.filter((w) => w !== leaver);
+      if (host !== undefined && state.waitingHost !== id) fail(event, "only the host hands over");
+      if (host !== undefined && !waiting.some((w) => w.id === host)) fail(event, "bad host");
+      const { tokenHash, score, points, seat } = leaver;
+      return {
+        ...state,
+        waiting,
+        former: [...state.former, { tokenHash, score, points, seat }],
+        ...(host !== undefined && { waitingHost: host }),
+      };
+    }
+    case "BotPicked": {
+      const { waiting: id, seat } = event.payload;
+      if (state.phase !== "finished") fail(event, "the game is not over");
+      if (typeof replacedBots(state).get(id) !== "number") fail(event, "needs no bot's seat");
+      const bot = state.players[seat];
+      if (!bot?.bot || bot.left) fail(event, "that is not a bot");
+      const others = Object.entries(state.picks).filter(([, taken]) => taken !== seat);
+      return { ...state, picks: { ...Object.fromEntries(others), [id]: seat } };
+    }
+    case "TokenReplaced": {
+      const { old, tokenHash } = event.payload;
+      const renew = <T extends Player | Waiter>(p: T): T =>
+        p.cameWith === old ? { ...p, tokenHash } : p;
+      if (![...state.players, ...state.waiting].some((p) => p.cameWith === old)) {
+        fail(event, "nobody came back with that token");
+      }
+      return {
+        ...state,
+        players: state.players.map(renew),
+        waiting: state.waiting.map(renew),
+      };
     }
     case "GameStarted": {
       const { hands, leader, requiredCard } = event.payload;
       const seats = event.payload.seats ?? state.players.map((p) => p.seat);
-      if (seats.some((s) => state.players[s]?.left !== false)) fail(event, "that player is gone");
+      const here = (place: Place) =>
+        typeof place === "number"
+          ? state.players[place]?.left === false
+          : state.waiting.some((w) => w.id === place.waiting);
+      if (!seats.every(here)) fail(event, "that player is gone");
       if (hands.length !== seats.length) fail(event, "hands do not match players");
       if (state.phase === "lobby") {
         if (!requiredCard) fail(event, "the first game needs a required card");
@@ -337,14 +576,15 @@ export function applyEvent(state: RoomState | null, event: GameEvent): RoomState
       const { finished } = state.game;
       if (state.match) {
         const gone = state.players.filter((p) => p.left).map((p) => p.seat);
-        return { ...state, phase: "finished", match: finishMatchGame(state.match, finished, gone) };
+        const match = finishMatchGame(state.match, finished, gone);
+        return settle({ ...state, phase: "finished", match });
       }
       const points = POINTS[state.players.length] ?? [];
       const players = state.players.map((p) => ({
         ...p,
         score: p.score + (points[finished.indexOf(p.seat)] ?? 0),
       }));
-      return { ...state, phase: "finished", players };
+      return settle({ ...state, phase: "finished", players });
     }
     case "GameAbandoned":
       return { ...state, phase: "finished" };

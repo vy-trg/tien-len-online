@@ -50,13 +50,12 @@ export const newMatch = (target: MatchTarget): Match => ({
 
 /**
  * A new game: the first one of a match, or the one after a match that was won, starts from 0.
- * `seats` has the seat each player had before, by new seat; a new bot has no points yet.
+ * `points`: what each player has in the match so far, by new seat.
  */
-export function startMatchGame({ target, points, winner }: Match, seats: readonly number[]): Match {
-  const goesOn = winner === null;
+export function startMatchGame({ target, winner }: Match, points: readonly number[]): Match {
   return {
     target,
-    points: seats.map((old) => (goesOn && points?.[old]) || 0),
+    points: winner === null ? points : points.map(() => 0),
     lastGame: null,
     winner: null,
   };

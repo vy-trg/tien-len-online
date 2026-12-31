@@ -1,10 +1,10 @@
 import type { EventStore } from "./db/eventStore";
-import { replayProgress } from "./game/events";
+import { humansIn, replayProgress } from "./game/events";
 import { createRoom, IDLE_MS, type RoomRegistry } from "./rooms";
 
 /**
  * Rebuilds the rooms that were active before a restart by replaying their event logs. Nobody is
- * connected yet, so every human seat shows as disconnected until its player rejoins.
+ * connected yet, so every human shows as disconnected until its player rejoins.
  */
 export async function recoverRooms(
   store: EventStore,
@@ -29,7 +29,7 @@ export async function recoverRooms(
       continue;
     }
     // Every human left, so nobody holds a token that could open this room again.
-    if (progress.state.players.every((p) => p.bot || p.left)) {
+    if (humansIn(progress.state) === 0) {
       await abandon();
       continue;
     }

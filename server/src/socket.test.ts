@@ -148,7 +148,7 @@ describe("rooms", () => {
     expect(nope).toMatchObject({ ok: false, code: "ROOM_NOT_FOUND" });
   });
 
-  it("rejects joining after the game started and creating/joining twice", async () => {
+  it("rejects creating or joining twice; who joins after the start waits", async () => {
     const { code, clients } = await lobbyOf(2);
     expect(await emit(clients[0]!.socket, "room:create", { name: "again" })).toMatchObject({
       code: "ALREADY_IN_ROOM",
@@ -158,7 +158,8 @@ describe("rooms", () => {
     });
     expect((await emit(clients[0]!.socket, "game:start")).ok).toBe(true);
     const late = await emit(newSocket().socket, "room:join", { code, name: "Late" });
-    expect(late).toMatchObject({ ok: false, code: "GAME_ALREADY_STARTED" });
+    expect(late).toMatchObject({ ok: true });
+    expect(late).not.toHaveProperty("seat");
   });
 
   it("only seat 0 can start, and only with 2 to 4 players", async () => {

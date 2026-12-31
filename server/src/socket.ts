@@ -12,11 +12,13 @@ import {
   decideJoin,
   decideLeave,
   decidePass,
+  decidePickBot,
   decidePlay,
   decideRestart,
   decideSetMatch,
   decideSetTimer,
   decideStart,
+  decideStopWaiting,
   type Decision,
 } from "./game/decide";
 import {
@@ -24,20 +26,23 @@ import {
   DEFAULT_TURN_SECONDS,
   replay,
   replayProgress,
-  seatsAfterLeave,
+  humansIn,
+  MAX_PLAYERS,
   TURN_SECONDS,
   type GameEvent,
+  type Place,
   type RoomState,
 } from "./game/events";
 import { generateRoomCode } from "./game/roomCode";
 import { cryptoRandomInt, type RandomInt } from "./game/shuffle";
-import { viewFor, type LiveView } from "./game/view";
+import { viewFor, waitingViewFor, type LiveView } from "./game/view";
 import { TokenBucket } from "./rateLimit";
 import { createRoom, type Pause, type Room, type RoomRegistry, type TurnClock } from "./rooms";
 
 export interface SocketData {
   code?: string;
-  seat?: number;
+  /** Set together with `code`. */
+  place?: Place;
 }
 
 export interface Deps {
@@ -96,7 +101,12 @@ const card = z.strictObject({
 const turn = z.number().int().min(0).optional();
 const schemas = {
   "room:create": z.strictObject({ name }),
-  "room:join": z.strictObject({ code: z.string().max(32), name }),
+  /** `seatToken`: the one they had in this room when they left it. */
+  "room:join": z.strictObject({
+    code: z.string().max(32),
+    name,
+    seatToken: z.string().max(128).optional(),
+  }),
   "game:start": z.object({}).nullish(),
   "game:play": z.strictObject({
     turn,
@@ -110,6 +120,14 @@ const schemas = {
   "game:again": z.object({}).nullish(),
   "room:rejoin": z.strictObject({ code: z.string().max(32), seatToken: z.string().max(128) }),
   "room:addBot": z.strictObject({ difficulty: z.enum(["easy", "medium", "hard"]) }),
+  "room:pickBot": z.strictObject({
+    waiting: z.number().int().min(0),
+    seat: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_PLAYERS - 1),
+  }),
   "room:leave": z.object({}).nullish(),
   "room:setTimer": z.strictObject({ seconds: z.literal([...TURN_SECONDS, null]) }),
   "room:setMatch": z.strictObject({ target: z.literal([10, null]) }),
@@ -122,17 +140,37 @@ type EventName = keyof typeof schemas;
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
-/** Finds the seat whose stored hash matches the token, comparing every seat in constant time. */
-function seatForToken(state: RoomState, seatToken: string): number | undefined {
-  const given = Buffer.from(sha256(seatToken), "hex");
-  let found: number | undefined;
-  for (const p of state.players) {
-    if (p.tokenHash === null) continue;
-    const stored = Buffer.from(p.tokenHash, "hex");
-    if (stored.length === given.length && timingSafeEqual(stored, given)) found = p.seat;
+/** Finds the entry whose hash matches the token, comparing every one in constant time. */
+function matching<T>(entries: readonly (readonly [string | null | undefined, T])[], token: string) {
+  const given = Buffer.from(sha256(token), "hex");
+  let found: T | undefined;
+  for (const [hash, entry] of entries) {
+    if (!hash) continue;
+    const stored = Buffer.from(hash, "hex");
+    if (stored.length === given.length && timingSafeEqual(stored, given)) found = entry;
   }
   return found;
 }
+
+/** Everyone in the room who has a token, and where they are. */
+const placesByHash = ({ players, waiting }: RoomState): (readonly [string | null, Place])[] => [
+  ...players.map((p) => [p.tokenHash, p.seat] as const),
+  ...waiting.map((w) => [w.tokenHash, { waiting: w.id }] as const),
+];
+
+const placeOfHash = (state: RoomState, tokenHash: string): Place | undefined =>
+  placesByHash(state).find(([hash]) => hash === tokenHash)?.[1];
+
+/** The hash of a token that someone left this room with, or that brought someone back to it. */
+const knownHash = ({ players, waiting, former }: RoomState, token: string): string | undefined =>
+  matching(
+    [
+      ...former.map((f) => f.tokenHash),
+      ...players.map((p) => p.cameWith),
+      ...waiting.map((w) => w.cameWith),
+    ].map((hash) => [hash, hash] as const),
+    token,
+  );
 
 export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
   const { store, rooms, isActive } = deps;
@@ -154,7 +192,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
   function dropConnection(socket: Socket): void {
     const data = socket.data as SocketData;
     data.code = undefined;
-    data.seat = undefined;
+    data.place = undefined;
     socket.conn.close();
   }
 
@@ -162,6 +200,60 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
     room.state.players
       .filter((p) => !p.bot && !p.left && !room.sockets.has(p.seat))
       .map((p) => p.seat);
+
+  const everySocket = (room: Room) => [...room.sockets.values(), ...room.waiterSockets.values()];
+
+  const socketAt = (room: Room, place: Place): Socket | undefined =>
+    typeof place === "number" ? room.sockets.get(place) : room.waiterSockets.get(place.waiting);
+
+  function forget(room: Room, place: Place): void {
+    if (typeof place === "number") room.sockets.delete(place);
+    else room.waiterSockets.delete(place.waiting);
+  }
+
+  function put(room: Room, place: Place, socket: Socket): void {
+    const data = socket.data as SocketData;
+    data.code = room.code;
+    data.place = place;
+    if (typeof place === "number") room.sockets.set(place, socket);
+    else room.waiterSockets.set(place.waiting, socket);
+  }
+
+  /** Makes `socket` the only connection of this place. */
+  async function connectTo(room: Room, place: Place, socket: Socket): Promise<void> {
+    const old = socketAt(room, place);
+    put(room, place, socket);
+    await socket.join(room.code);
+    if (old && old !== socket) {
+      // Forget the old connection first so its late events and disconnect are ignored.
+      // Mutate in place: its handlers hold a reference to this very object.
+      const oldData = old.data as SocketData;
+      oldData.code = undefined;
+      oldData.place = undefined;
+      old.disconnect(true);
+    }
+    connectionChanged(room, place);
+  }
+
+  /**
+   * Seat numbers changed or people who waited got a seat: finds each connection its place again by
+   * the token. Returns the connections of those who are not in the room any more.
+   */
+  function reseat(room: Room, before: RoomState): Socket[] {
+    const hashes = placesByHash(before).flatMap(([hash, place]) => {
+      const socket = socketAt(room, place);
+      return socket ? [{ hash, socket }] : [];
+    });
+    room.sockets.clear();
+    room.waiterSockets.clear();
+    const gone: Socket[] = [];
+    for (const { hash, socket } of hashes) {
+      const place = hash === null ? undefined : placeOfHash(room.state, hash);
+      if (place === undefined) gone.push(socket);
+      else put(room, place, socket);
+    }
+    return gone;
+  }
 
   const timeLeft = ({ leftMs, startedAt }: TurnClock): number =>
     startedAt === null ? leftMs : Math.max(0, leftMs - (now() - startedAt));
@@ -177,13 +269,20 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
     };
   }
 
-  function sendState(room: Room, seat: number, socket: Socket): void {
-    const view = viewFor(room.state, seat, disconnectedSeats(room), room.gameId, live(room));
-    socket.emit("state", view);
+  function sendState(room: Room, place: Place, socket: Socket): void {
+    const { state, gameId } = room;
+    const away = disconnectedSeats(room);
+    const waiters = new Set(room.waiterSockets.keys());
+    if (typeof place === "number") {
+      socket.emit("state", viewFor(state, place, away, gameId, live(room), waiters));
+    } else {
+      socket.emit("waiting", waitingViewFor(state, place.waiting, away, gameId, waiters));
+    }
   }
 
   async function broadcast(room: Room): Promise<void> {
     for (const [seat, socket] of room.sockets) sendState(room, seat, socket);
+    for (const [waiting, socket] of room.waiterSockets) sendState(room, { waiting }, socket);
   }
 
   const isServed = (room: Room): boolean => isActive() && rooms.get(room.code) === room;
@@ -197,7 +296,10 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
     syncClock(room);
   }
 
-  /** The clock runs on a human's turn, unless the game is paused or no human is connected. */
+  /**
+   * The clock runs on a human's turn, unless the game is paused or no human is connected. One who
+   * waits is enough: without the clock they would wait for a game that never ends.
+   */
   function syncClock(room: Room): void {
     const { game, phase, turnSeconds, players } = room.state;
     const human = game && !isGameOver(game) && !players[game.whoseTurn]?.bot;
@@ -208,7 +310,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
     }
     const totalMs = turnSeconds * 1000;
     const known = room.clock?.turn === room.turn ? room.clock : undefined;
-    const run = !room.pause && room.sockets.size > 0;
+    const run = !room.pause && everySocket(room).length > 0;
     if (known && run === (known.startedAt !== null)) return;
 
     clearTimeout(room.clockTimer);
@@ -277,9 +379,9 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
   }
 
   /** The player who paused has a limited time to come back. */
-  function connectionChanged(room: Room, seat: number): void {
-    if (room.pause?.seat === seat) {
-      const awayEndsAt = room.sockets.has(seat) ? null : now() + PAUSE_AWAY_MS;
+  function connectionChanged(room: Room, place: Place): void {
+    if (room.pause?.seat === place) {
+      const awayEndsAt = room.sockets.has(place) ? null : now() + PAUSE_AWAY_MS;
       setPause(room, { ...room.pause, awayEndsAt });
     }
     syncTimers(room);
@@ -334,43 +436,19 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
    */
   async function reload(room: Room): Promise<void> {
     const events = await store.load(room.gameId);
-    const before = room.state.players;
-    const seated = [...room.sockets];
+    const before = room.state;
     Object.assign(room, replayProgress(events));
     room.nextSeq = events.length;
     room.stopTimers();
-
-    // Seat numbers may have changed, so find each player again by their token.
-    room.sockets.clear();
-    for (const [oldSeat, socket] of seated) {
-      const tokenHash = before[oldSeat]?.tokenHash;
-      const player = room.state.players.find((p) => !p.left && p.tokenHash === tokenHash);
-      if (tokenHash && player) {
-        (socket.data as SocketData).seat = player.seat;
-        room.sockets.set(player.seat, socket);
-      } else {
-        dropConnection(socket); // its rejoin is answered with INVALID_TOKEN
-      }
-    }
+    // Their rejoin is answered with INVALID_TOKEN.
+    for (const socket of reseat(room, before)) dropConnection(socket);
     if (events.at(-1)?.type === "GameAbandoned") {
       rooms.remove(room.code);
-      for (const socket of room.sockets.values()) dropConnection(socket);
+      for (const socket of everySocket(room)) dropConnection(socket);
       return;
     }
     syncTimers(room);
     await broadcast(room);
-  }
-
-  /** Seats were renumbered. The connection of a seat that is not in `newSeat` is forgotten. */
-  function moveSockets(room: Room, newSeat: ReadonlyMap<number, number>): void {
-    const before = [...room.sockets];
-    room.sockets.clear();
-    for (const [old, socket] of before) {
-      const seat = newSeat.get(old);
-      if (seat === undefined) continue;
-      (socket.data as SocketData).seat = seat;
-      room.sockets.set(seat, socket);
-    }
   }
 
   /**
@@ -383,15 +461,14 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       await reload(room);
       return false;
     }
+    const before = room.state;
     Object.assign(room, applyEvents(room, events, room.nextSeq));
     room.nextSeq = result.nextSeq;
     room.lastActivity = now();
-    for (const event of events) {
-      if (event.type !== "GameStarted") continue;
-      room.pausesUsed.clear();
-      const { seats } = event.payload;
-      if (seats) moveSockets(room, new Map(seats.map((old, seat) => [old, seat])));
-    }
+    if (events.some((e) => e.type === "GameStarted")) room.pausesUsed.clear();
+    // While a game is running nobody gets another seat number.
+    const renumbered = events.some((e) => e.type === "GameStarted" || e.type === "PlayerLeft");
+    if (renumbered && before.phase !== "playing") reseat(room, before);
     syncTimers(room);
     return true;
   }
@@ -432,15 +509,15 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       });
 
     /** Runs a decided action for the socket's own room, serialised with the room's other actions. */
-    async function act(ack: Ack | undefined, decide: (room: Room, seat: number) => Decision) {
-      if (data.code === undefined || data.seat === undefined) return fail(ack, "NOT_IN_ROOM");
+    async function act(ack: Ack | undefined, decide: (room: Room, who: Place) => Decision) {
+      if (data.code === undefined || data.place === undefined) return fail(ack, "NOT_IN_ROOM");
       const room = rooms.get(data.code);
       if (!room) return fail(ack, "ROOM_NOT_FOUND");
       await inRoom(room, ack, async () => {
         // Read only now: an earlier job may have given the seat to a bot or another number.
-        const { seat } = data;
-        if (seat === undefined) return fail(ack, "NOT_IN_ROOM");
-        const decision = decide(room, seat);
+        const { place } = data;
+        if (place === undefined) return fail(ack, "NOT_IN_ROOM");
+        const decision = decide(room, place);
         if (!decision.ok) return fail(ack, decision.code);
         if (!(await commit(room, decision.events))) return fail(ack, "CONFLICT");
         ack?.({ ok: true });
@@ -470,9 +547,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
           now: now(),
         });
         rooms.add(room);
-        data.code = code;
-        data.seat = 0;
-        room.sockets.set(0, socket);
+        put(room, 0, socket);
         await socket.join(code);
         ack?.({ ok: true, code, seat: 0, seatToken });
         await broadcast(room);
@@ -487,17 +562,24 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       const room = rooms.get(p.code.trim().toUpperCase());
       if (!room) return fail(ack, "ROOM_NOT_FOUND");
       await inRoom(room, ack, async () => {
+        // Joined twice at once: the first one may have been handled by now.
+        if (data.code !== undefined) return fail(ack, "ALREADY_IN_ROOM");
+        const { state } = room;
         const seatToken = randomBytes(32).toString("hex");
-        const decision = decideJoin(room.state, p.name, sha256(seatToken));
+        const tokenHash = sha256(seatToken);
+        const known = p.seatToken === undefined ? undefined : knownHash(state, p.seatToken);
+        const decision = decideJoin(state, p.name, tokenHash, known);
         if (!decision.ok) return fail(ack, decision.code);
         if (!(await commit(room, decision.events))) return fail(ack, "CONFLICT");
-        const seat = room.state.players.length - 1;
-        data.code = room.code;
-        data.seat = seat;
-        room.sockets.set(seat, socket);
-        await socket.join(room.code);
-        ack?.({ ok: true, seat, seatToken });
+        const place = placeOfHash(room.state, tokenHash);
+        if (place === undefined) throw new Error("the new player has no place");
+        await connectTo(room, place, socket);
+        ack?.({ ok: true, ...(typeof place === "number" && { seat: place }), seatToken });
         await broadcast(room);
+        const joined = decision.events.find((e) => e.type === "WaiterJoined");
+        if (!joined) return;
+        const news = { name: joined.payload.name, back: joined.payload.restores !== undefined };
+        for (const other of room.sockets.values()) other.emit("player:joined", news);
       });
     });
 
@@ -506,94 +588,84 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       const room = rooms.get(p.code.trim().toUpperCase());
       if (!room) return fail(ack, "ROOM_NOT_FOUND");
       await inRoom(room, ack, async () => {
-        const seat = seatForToken(room.state, p.seatToken);
-        if (seat === undefined) return fail(ack, "INVALID_TOKEN");
-        const old = room.sockets.get(seat);
-        room.sockets.set(seat, socket);
-        data.code = room.code;
-        data.seat = seat;
-        await socket.join(room.code);
-        if (old && old !== socket) {
-          // Forget the old connection first so its late events and disconnect are ignored.
-          // Mutate in place: its handlers hold a reference to this very object.
-          const oldData = old.data as SocketData;
-          oldData.code = undefined;
-          oldData.seat = undefined;
-          old.disconnect(true);
-        }
-        connectionChanged(room, seat);
-        ack?.({ ok: true, seat });
+        const place = matching(placesByHash(room.state), p.seatToken);
+        if (place === undefined) return fail(ack, "INVALID_TOKEN");
+        await connectTo(room, place, socket);
+        ack?.({ ok: true, ...(typeof place === "number" && { seat: place }) });
         await broadcast(room);
       });
     });
 
     on("room:leave", async (_p, ack) => {
-      if (data.code === undefined || data.seat === undefined) return fail(ack, "NOT_IN_ROOM");
+      if (data.code === undefined || data.place === undefined) return fail(ack, "NOT_IN_ROOM");
       const room = rooms.get(data.code);
       if (!room) return fail(ack, "ROOM_NOT_FOUND");
       await inRoom(room, ack, async () => {
-        const seat = data.seat;
-        if (seat === undefined || room.sockets.get(seat) !== socket)
+        const { place } = data;
+        if (place === undefined || socketAt(room, place) !== socket)
           return fail(ack, "NOT_IN_ROOM");
-        const { phase } = room.state;
+        const { phase, players } = room.state;
+        const waiters = new Set(room.waiterSockets.keys());
         const connected = new Set(room.sockets.keys());
-        connected.delete(seat);
-        const decision = decideLeave(room.state, seat, connected);
+        const decision =
+          typeof place === "number"
+            ? decideLeave(room.state, place, connected, waiters)
+            : decideStopWaiting(room.state, place.waiting, waiters);
         if (!decision.ok) return fail(ack, decision.code);
 
-        const before = room.state.players;
         if (!(await commit(room, decision.events))) return fail(ack, "CONFLICT");
-        if (phase === "lobby") {
-          moveSockets(room, seatsAfterLeave(before, seat));
-        } else {
-          room.sockets.delete(seat);
-        }
+        // Outside a game the others may have this number by now.
+        if (socketAt(room, place) === socket) forget(room, place);
         data.code = undefined;
-        data.seat = undefined;
+        data.place = undefined;
         await socket.leave(room.code);
         ack?.({ ok: true });
 
-        if (room.state.players.every((p) => p.bot || p.left)) {
+        if (humansIn(room.state) === 0) {
           rooms.remove(room.code);
           return;
         }
-        const pauseEnds = room.pause?.seat === seat || room.state.phase !== "playing";
+        const pauseEnds = room.pause?.seat === place || room.state.phase !== "playing";
         if (room.pause && pauseEnds) setPause(room, undefined);
         else syncTimers(room); // the clock stops if nobody is connected any more
         await broadcast(room);
-        if (phase !== "playing") return;
-        const news = { name: before[seat]?.name };
+        if (phase !== "playing" || typeof place !== "number") return;
+        const news = { name: players[place]?.name };
         for (const other of room.sockets.values()) other.emit("player:left", news);
       });
     });
 
+    on("room:pickBot", (p: z.infer<(typeof schemas)["room:pickBot"]>, ack) =>
+      act(ack, (room, who) => decidePickBot(room.state, who, p.waiting, p.seat)),
+    );
+
     on("room:addBot", (p: z.infer<(typeof schemas)["room:addBot"]>, ack) =>
-      act(ack, (room, seat) => decideAddBot(room.state, seat, p.difficulty)),
+      act(ack, (room, who) => decideAddBot(room.state, who, p.difficulty)),
     );
 
     on("room:setTimer", (p: z.infer<(typeof schemas)["room:setTimer"]>, ack) =>
-      act(ack, (room, seat) => decideSetTimer(room.state, seat, p.seconds)),
+      act(ack, (room, who) => decideSetTimer(room.state, who, p.seconds)),
     );
 
     on("room:setMatch", (p: z.infer<(typeof schemas)["room:setMatch"]>, ack) =>
-      act(ack, (room, seat) => decideSetMatch(room.state, seat, p.target)),
+      act(ack, (room, who) => decideSetMatch(room.state, who, p.target)),
     );
 
     /** Runs `job` in the queue of the socket's own room, for what is not in the event log. */
-    async function inOwnRoom(ack: Ack | undefined, job: (room: Room, seat: number) => void) {
-      if (data.code === undefined || data.seat === undefined) return fail(ack, "NOT_IN_ROOM");
+    async function inOwnRoom(ack: Ack | undefined, job: (room: Room, place: Place) => void) {
+      if (data.code === undefined || data.place === undefined) return fail(ack, "NOT_IN_ROOM");
       const room = rooms.get(data.code);
       if (!room) return fail(ack, "ROOM_NOT_FOUND");
       await inRoom(room, ack, async () => {
-        if (data.seat === undefined) return fail(ack, "NOT_IN_ROOM");
-        job(room, data.seat);
+        if (data.place === undefined) return fail(ack, "NOT_IN_ROOM");
+        job(room, data.place);
       });
     }
 
     // For a phone that was asleep: what it received before may be out of date.
     on("room:sync", (_p, ack) =>
-      inOwnRoom(ack, (room, seat) => {
-        sendState(room, seat, socket);
+      inOwnRoom(ack, (room, place) => {
+        sendState(room, place, socket);
         ack?.({ ok: true });
       }),
     );
@@ -601,7 +673,8 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
     on("game:pause", (_p, ack) =>
       inOwnRoom(ack, (room, seat) => {
         const { phase, game } = room.state;
-        if (phase !== "playing" || !game) return fail(ack, "GAME_NOT_PLAYING");
+        if (phase !== "playing" || !game || typeof seat !== "number")
+          return fail(ack, "GAME_NOT_PLAYING");
         if (room.pause) return fail(ack, "GAME_PAUSED");
         if (game.finished.includes(seat)) return fail(ack, "PAUSE_NOT_ALLOWED");
         const used = room.pausesUsed.get(seat) ?? 0;
@@ -626,7 +699,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       }),
     );
 
-    on("game:again", (_p, ack) => act(ack, (room, seat) => decideRestart(room.state, seat, rand)));
+    on("game:again", (_p, ack) => act(ack, (room, who) => decideRestart(room.state, who, rand)));
 
     socket.on("disconnect", () => {
       const code = data.code;
@@ -635,10 +708,10 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
       track(
         room.run(async () => {
           // Only the seat's current socket counts; a replaced one must not mark it disconnected.
-          const seat = data.seat;
-          if (seat === undefined || room.sockets.get(seat) !== socket) return;
-          room.sockets.delete(seat);
-          connectionChanged(room, seat);
+          const { place } = data;
+          if (place === undefined || socketAt(room, place) !== socket) return;
+          forget(room, place);
+          connectionChanged(room, place);
           await broadcast(room);
         }),
         (err) => console.error("[disconnect]", err),
@@ -646,21 +719,29 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
     });
 
     /** Refuses a move that arrives after its turn, even if it is the same player's turn again. */
-    function decideMove(room: Room, turn: number | undefined, decide: () => Decision): Decision {
+    function decideMove(
+      room: Room,
+      who: Place,
+      turn: number | undefined,
+      decide: (seat: number) => Decision,
+    ): Decision {
+      if (typeof who !== "number") return { ok: false, code: "GAME_NOT_PLAYING" };
       if (turn !== undefined && turn !== room.turn) return { ok: false, code: "TURN_OVER" };
-      return room.pause ? { ok: false, code: "GAME_PAUSED" } : decide();
+      return room.pause ? { ok: false, code: "GAME_PAUSED" } : decide(who);
     }
 
-    on("game:start", (_p, ack) => act(ack, (room, seat) => decideStart(room.state, seat, rand)));
+    on("game:start", (_p, ack) => act(ack, (room, who) => decideStart(room.state, who, rand)));
 
     on("game:play", (p: z.infer<(typeof schemas)["game:play"]>, ack) =>
-      act(ack, (room, seat) =>
-        decideMove(room, p.turn, () => decidePlay(room.state, seat, p.cards as never)),
+      act(ack, (room, who) =>
+        decideMove(room, who, p.turn, (seat) => decidePlay(room.state, seat, p.cards as never)),
       ),
     );
 
     on("game:pass", (p: z.infer<(typeof schemas)["game:pass"]>, ack) =>
-      act(ack, (room, seat) => decideMove(room, p?.turn, () => decidePass(room.state, seat))),
+      act(ack, (room, who) =>
+        decideMove(room, who, p?.turn, (seat) => decidePass(room.state, seat)),
+      ),
     );
   }
 

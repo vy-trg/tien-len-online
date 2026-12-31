@@ -15,6 +15,8 @@ const SERVER_ERROR_CODES = [
   "PAUSE_NOT_ALLOWED",
   "NOT_YOUR_PAUSE",
   "NOT_ENOUGH_PLAYERS",
+  /** That bot, or the player who should get its seat, is not there any more. */
+  "CANNOT_REPLACE",
   "NOT_IN_ROOM",
   "ALREADY_IN_ROOM",
   "INVALID_TOKEN",
