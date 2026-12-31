@@ -1218,6 +1218,8 @@ input[aria-invalid="true"] {
 .hand-card img {
   display: block;
   height: auto;
+  /* Its place is known before the image is there; the cards that fly need it. */
+  aspect-ratio: auto 2 / 3;
   border-radius: 6px;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
 }
@@ -1973,15 +1975,44 @@ html:has(.stage) {
   }
 }
 
-/* "Landscape" next to five more buttons, such as on 320px. */
-@container stage (max-width: 22rem) {
+/*
+ * Only the phone, without the word: next to five more buttons on a narrow upright table, and next to
+ * the player at the top of a short turned one.
+ */
+@container stage (max-width: 24rem) or ((min-width: 30rem) and (max-width: 50rem)) {
   .direction-button {
-    padding-inline: 0.25rem;
-    font-size: 0.75rem;
+    justify-content: center;
   }
 
-  .direction-button svg {
-    width: 1.1rem;
+  .direction-name {
+    display: none;
+  }
+}
+
+/* A window on a computer can be this narrow: the player at the top gets a row below the buttons. */
+@container stage (max-width: 30rem) {
+  .game-screen[data-layout="landscape"] {
+    grid-template-areas:
+      "bar bar bar bar bar"
+      "top top top top top"
+      "left left felt right right"
+      "message message message message message"
+      "me hand hand hand buttons";
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+
+    .opponent[data-at="top"] {
+      grid-area: top;
+      max-width: 100%;
+    }
+
+    &[data-practice] {
+      grid-template-areas:
+        "bar bar bar bar bar"
+        "top top top top top"
+        "left left felt right right"
+        "message message message message buttons"
+        "me hand hand hand buttons";
+    }
   }
 }
 
