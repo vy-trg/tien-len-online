@@ -16,6 +16,7 @@
   --felt-deep: #6f1d29;
   --felt-ink: #fff6f0;
   --card-back: #9b2c3a;
+  --gold: #ffd166;
   --accent: #ebb23f;
   --accent-ink: #2b1b00;
   --ring: #9b2c3a;
@@ -1520,34 +1521,11 @@ html:has(.stage) {
   width: 100%;
   min-width: 0;
   min-height: 0;
-  animation: play-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .table-play .played {
   align-items: center;
   min-width: 0;
-}
-
-.table-play[data-from="left"] {
-  --from: -60cqw, 0;
-}
-
-.table-play[data-from="right"] {
-  --from: 60cqw, 0;
-}
-
-.table-play[data-from="top"] {
-  --from: 0, -50cqh;
-}
-
-.table-play[data-from="me"] {
-  --from: 0, 50cqh;
-}
-
-@keyframes play-in {
-  from {
-    transform: translate(var(--from));
-  }
 }
 
 .chop {
@@ -1564,6 +1542,61 @@ html:has(.stage) {
 .table-empty {
   grid-area: 1 / 1 / -1 / -1;
   font-size: 0.9375rem;
+}
+
+/* ---------- cards that move ---------- */
+
+/* Above the felt, which cuts off what leaves it. CardMotion.tsx puts copies of cards on it. */
+.flights {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.flights > * {
+  position: absolute;
+  will-change: transform;
+}
+
+.flight > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0 !important;
+  border-radius: 6px;
+}
+
+.flight > .mini-card {
+  border-radius: 4px;
+}
+
+.chop-ring,
+.chop-spark {
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.chop-ring {
+  border: 6px solid var(--gold);
+  box-shadow: 0 0 18px var(--gold);
+}
+
+.chop-spark {
+  background: var(--gold);
+}
+
+.chop-word {
+  display: grid;
+  place-items: center;
+  color: var(--gold);
+  font-size: clamp(3.5rem, 22cqmin, 9rem);
+  font-weight: 900;
+  line-height: 1;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.14em #3b0d14;
 }
 
 /* A pause, a lost connection or news, in the place of the hint. */
