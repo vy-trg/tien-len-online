@@ -824,10 +824,14 @@ describe("Table", () => {
     expect(screen.getByText(text)).toBeTruthy();
   });
 
-  it("highlights the required first card and says why", () => {
+  it("highlights the required first card, and names it once until another card is selected", () => {
     const v = view({ requiredCard: card("3S") });
-    show(<Table {...props(v)} />);
-    expect(screen.getByText(/^First play must include 3♠/)).toBeTruthy();
+    const { container } = show(<Table {...props(v)} />);
+    const hint = () => container.querySelector(".selection")!.textContent;
+    expect(screen.getAllByText(/3♠/)).toHaveLength(1);
+    expect(hint()).toBe("Tap cards to select them");
+    fireEvent.click(screen.getByRole("button", { name: "9 of hearts" }));
+    expect(hint()).toMatch(/First play must include 3♠/);
     const required = handButtons().filter((b) => b.hasAttribute("data-required"));
     expect(required.map((b) => b.getAttribute("aria-label"))).toEqual(["3 of spades"]);
   });

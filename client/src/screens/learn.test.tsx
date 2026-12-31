@@ -60,6 +60,10 @@ describe("Tutorial", () => {
   it("explains a wrong play, keeps Play enabled, then praises the right one", () => {
     tutorial();
     expect((button("Play") as HTMLButtonElement).disabled).toBe(false);
+    // The table names the required card, so the hint does not repeat it.
+    const felt = () => plain(document.querySelector(".felt")!.textContent);
+    expect(felt()).toBe("The table is empty. Lead a play that includes 3♠.");
+    expect(screen.getByTestId("live-hint").textContent).toBe("Tap cards to select them");
     press("6 of diamonds");
     // The same live hint as on the real table, before Play is pressed.
     expect(plain(screen.getByTestId("live-hint").textContent)).toBe(
@@ -176,10 +180,6 @@ describe("Practice", () => {
     expect(screen.getByRole("group", { name: "Your hand" })).toBeTruthy();
   });
 
-  it("has the quick rules, with the full rules only once the game is over", () => {
-    const onFullRules = vi.fn();
-    show(<Practice onHome={vi.fn()} onFullRules={onFullRules} rand={seededRandomInt(4)} />);
-    press("Rules");
   it("does not let the player who leads pass", () => {
     show(<Practice onHome={vi.fn()} rand={seededRandomInt(4)} />);
     let [leads, answers] = [0, 0];
@@ -201,6 +201,10 @@ describe("Practice", () => {
     expect(Math.min(leads, answers)).toBeGreaterThan(0);
   });
 
+  it("has the quick rules, with the full rules only once the game is over", () => {
+    const onFullRules = vi.fn();
+    show(<Practice onHome={vi.fn()} onFullRules={onFullRules} rand={seededRandomInt(4)} />);
+    press("Rules");
     expect(screen.getByRole("dialog", { name: "Rules" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Read the full rules" })).toBeNull();
     press("Close");
