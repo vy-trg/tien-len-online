@@ -180,6 +180,27 @@ describe("Practice", () => {
     const onFullRules = vi.fn();
     show(<Practice onHome={vi.fn()} onFullRules={onFullRules} rand={seededRandomInt(4)} />);
     press("Rules");
+  it("does not let the player who leads pass", () => {
+    show(<Practice onHome={vi.fn()} rand={seededRandomInt(4)} />);
+    let [leads, answers] = [0, 0];
+    for (let i = 0; !screen.queryByText("Game Over"); i++) {
+      if (i > 500) throw new Error("did not finish");
+      const hint = screen.queryByRole("button", { name: "Hint" }) as HTMLButtonElement | null;
+      if (!hint || hint.disabled) {
+        act(() => vi.advanceTimersByTime(1000));
+        continue;
+      }
+      const leading = document.querySelector(".table-empty") !== null;
+      if (leading) leads++;
+      else answers++;
+      expect((button("Pass") as HTMLButtonElement).disabled).toBe(leading);
+      fireEvent.click(hint);
+      document.querySelectorAll<HTMLElement>("[data-hinted]").forEach((c) => fireEvent.click(c));
+      press((button("Play") as HTMLButtonElement).disabled ? "Pass" : "Play");
+    }
+    expect(Math.min(leads, answers)).toBeGreaterThan(0);
+  });
+
     expect(screen.getByRole("dialog", { name: "Rules" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Read the full rules" })).toBeNull();
     press("Close");

@@ -313,7 +313,8 @@ export function Table({
             <button
               type="button"
               className="btn big"
-              disabled={!myTurn || iPassed || paused !== null}
+              // Whoever leads has to play.
+              disabled={!myTurn || !view.table || iPassed || paused !== null}
               onClick={submitPass}
             >
               {t("action.pass")}

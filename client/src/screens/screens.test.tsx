@@ -787,6 +787,18 @@ describe("Table", () => {
     expect(screen.getByText(/Passed/)).toBeTruthy();
   });
 
+  it("disables Pass when I lead, because there is nothing to pass on", () => {
+    const p = props(view());
+    const { unmount } = show(<Table {...p} />);
+    const pass = () => screen.getByRole("button", { name: "Pass" }) as HTMLButtonElement;
+    expect(pass().disabled).toBe(true);
+    fireEvent.click(pass());
+    expect(p.pass).not.toHaveBeenCalled();
+    unmount();
+    show(<Table {...props(view({ table: { seat: 1, cards: cards("10D"), chop: false } }))} />);
+    expect(pass().disabled).toBe(false);
+  });
+
   it("shows the reason in the place of the hint until the player touches a card", () => {
     const table = (error: string | null) => (
       <I18nProvider initial="en">
