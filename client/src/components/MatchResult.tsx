@@ -13,7 +13,7 @@ export function MatchWinner({ view, celebrate }: { view: StateView; celebrate: b
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M7 4h10v6a5 5 0 0 1-10 0ZM7 6H3.5v1.5A3.5 3.5 0 0 0 7 11m10-5h3.5v1.5A3.5 3.5 0 0 1 17 11m-5 4v4m-4 1h8" />
       </svg>
-      <p className="result-message" data-celebrate={celebrate || undefined}>
+      <p id="result-message" className="result-message" data-celebrate={celebrate || undefined}>
         {winner.seat === view.seat ? t("match.youWon") : t("match.otherWon", { name: winner.name })}
       </p>
     </div>

@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { ConnectionBanner, Toast } from "./components/Common";
+import { SoundProvider } from "./components/Sound";
 import { Stage } from "./components/Stage";
+import { useGameFlow } from "./game/useGameFlow";
+import { useGameSounds } from "./game/useGameSounds";
 import { I18nProvider, useI18n } from "./i18nContext";
 import type { Store } from "./net/store";
 import { useStoreState } from "./net/useStore";
@@ -43,7 +46,9 @@ interface Props {
 export function App(props: Props) {
   return (
     <I18nProvider>
-      <Screens {...props} />
+      <SoundProvider>
+        <Screens {...props} />
+      </SoundProvider>
     </I18nProvider>
   );
 }
@@ -55,6 +60,12 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
   const showBanner = useAfterDelay(connecting || state.starting || state.kicked, bannerDelayMs);
   const waking = useAfterDelay(connecting, WAKING_AFTER_MS);
   const { view, session, error, notice } = state;
+  const { clockFrom, moved, connection: viaConnection } = state;
+  const { flow, takeFocus } = useGameFlow(view, {
+    connection: viaConnection,
+    stale: clockFrom === null,
+  });
+  useGameSounds(flow, { clockFrom, moved });
   const initialCode = new URLSearchParams(location.search).get("room") ?? "";
 
   const [page, setPage] = useState<"home" | "rules" | "tutorial" | "practice" | "practiceRules">(
@@ -146,10 +157,11 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
         onFullRules={() => setRulesIn(phaseId)}
       />
     );
-  } else if (view.phase === "playing") {
+  } else if (view.phase === "playing" || flow.held) {
     screen = (
       <Table
-        view={view}
+        view={flow.held ?? view}
+        flow={flow}
         error={error}
         play={async (cards) => (await store.play(cards)).ok}
         pass={store.pass}
@@ -170,6 +182,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
         setTimer={store.setTimer}
         setMatch={store.setMatch}
         onFullRules={() => setRulesIn(phaseId)}
+        takeFocus={takeFocus}
       />
     );
   }

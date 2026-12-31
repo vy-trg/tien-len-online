@@ -67,6 +67,7 @@
   "direction.label": "Table direction",
   "direction.portrait": "Portrait",
   "direction.landscape": "Landscape",
+  "sound.label": "Sound",
   "table.yourHand": "Your hand",
   "table.hintRequired": "First play must include {card}",
   "table.selectedInvalid": "Not a valid combination",

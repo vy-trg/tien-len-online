@@ -1,5 +1,6 @@
 import { cardValue, classify, isChop, type Card } from "@tien-len/rules";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { CardMotion } from "../components/CardMotion";
 import { TableCard } from "../components/Cards";
 import { ErrorLine, Toast } from "../components/Common";
 import { EarlierPlays } from "../components/EarlierPlays";
@@ -25,6 +26,7 @@ import {
   tableCombo,
   type Translate,
 } from "../game/hand";
+import type { Flow } from "../game/flow";
 import { positionOf } from "../game/seats";
 import type { MessageKey } from "../i18n";
 import { useI18n } from "../i18nContext";
@@ -43,6 +45,8 @@ interface Props {
   clockFrom?: number | null;
   /** Practice games only: Home asks, then leaves, and a Hint button shows one legal play. */
   practice?: { onHome(): void; hint(): Card[] | null };
+  /** What just happened, for the cards that move. */
+  flow?: Flow;
 }
 
 /**
@@ -84,6 +88,7 @@ export function Table({
   leave,
   clockFrom = null,
   practice,
+  flow,
 }: Props) {
   const { t } = useI18n();
   const { layout, connection, toast } = useStage();
@@ -181,6 +186,9 @@ export function Table({
       className="screen game-screen"
       data-layout={layout}
       data-practice={practice ? true : undefined}
+      // The game is over and the results come in a moment: nothing to use here, and nothing to say
+      // that the results do not say.
+      inert={view.phase === "finished"}
     >
       <TableBar
         onHome={leaving.open}
@@ -206,7 +214,6 @@ export function Table({
         <EarlierPlays round={view.round} />
         {view.table ? (
           <>
-            {/* The key makes each new play slide in once. */}
             <div
               key={`${view.gameId}/${view.table.cards.map(cardValue).join()}`}
               className="table-play"
@@ -330,6 +337,7 @@ export function Table({
           </>
         )}
       </div>
+      {flow && <CardMotion view={view} flow={flow} />}
       {leaving.dialog}
       {rulesOpener && (
         <QuickRules

@@ -67,6 +67,7 @@
   "direction.label": "Hướng bàn chơi",
   "direction.portrait": "Dọc",
   "direction.landscape": "Ngang",
+  "sound.label": "Âm thanh",
   "table.yourHand": "Bài của bạn",
   "table.hintRequired": "Nước đầu tiên phải có {card}",
   "table.selectedInvalid": "Bộ bài không hợp lệ",

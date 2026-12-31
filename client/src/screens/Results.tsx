@@ -11,6 +11,7 @@ import { Notices, useStage } from "../components/Stage";
 import { TimerSetting } from "../components/TimerSetting";
 import { TopBar } from "../components/TopBar";
 import { useI18n } from "../i18nContext";
+import { useFocusOnce } from "../game/useGameFlow";
 import type { MessageKey } from "../i18n";
 import type { Difficulty, MatchTarget, StateView, TurnSeconds } from "../protocol";
 
@@ -25,6 +26,8 @@ interface Props {
   setTimer(seconds: TurnSeconds | null): void;
   setMatch(target: MatchTarget | null): void;
   onFullRules?(): void;
+  /** Whether the results take the focus from the table that was here. */
+  takeFocus?(): boolean;
 }
 
 export function Results({
@@ -36,9 +39,11 @@ export function Results({
   setTimer,
   setMatch,
   onFullRules,
+  takeFocus,
 }: Props) {
   const { t } = useI18n();
   const { layout } = useStage();
+  const body = useFocusOnce(takeFocus);
   const [rulesOpener, setRulesOpener] = useState<HTMLElement | null>(null);
   const isHost = view.host === view.seat;
   const leaving = useLeaveDialog(leaveCase(view), leave);
@@ -62,7 +67,14 @@ export function Results({
       {celebrate && <Confetti gameId={view.gameId} />}
       <TopBar onHome={leaving.open} onRules={(e) => setRulesOpener(e.currentTarget)} />
       {/* Only this part scrolls; focusable, so that the keyboard can too. */}
-      <div className="results-body" tabIndex={0} role="region" aria-label={t("results.title")}>
+      <div
+        ref={body}
+        className="results-body"
+        tabIndex={0}
+        role="region"
+        aria-label={t("results.title")}
+        aria-describedby="result-message"
+      >
         <header>
           <h1 className="label">{t(matchOver ? "match.over" : "results.title")}</h1>
           {matchOver ? (
@@ -72,6 +84,7 @@ export function Results({
             </>
           ) : (
             <p
+              id="result-message"
               className="result-message"
               data-celebrate={(celebrate && !prefersReducedMotion()) || undefined}
             >
