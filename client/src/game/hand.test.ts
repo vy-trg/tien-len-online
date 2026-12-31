@@ -254,9 +254,9 @@ describe("selectionHint", () => {
     expect(hint("vi", selected)).toBe(vi);
   });
 
-  it("asks for a selection, or for the required card, when nothing is selected", () => {
+  it("asks for a selection when nothing is selected; the table names the required card", () => {
     expect(hint("en", [])).toBe("Tap cards to select them");
-    expect(hint("en", [], { requiredCard: card("3C") })).toBe("First play must include 3♣");
+    expect(hint("en", [], { requiredCard: card("3C") })).toBe("Tap cards to select them");
   });
 
   it("says when the cards are not a combination", () => {

@@ -158,17 +158,17 @@ function neededOnTwos(t: Translate, { type, high }: ValidCombo): string | null {
 
 /** What the selected cards are and, on my turn, why they cannot be played. */
 export function selectionHint(t: Translate, view: StateView, selected: readonly Card[]): string {
-  const { requiredCard } = view;
-  const needsRequired = requiredCard && t("table.hintRequired", { card: shortCard(requiredCard) });
-  if (selected.length === 0) return needsRequired ?? t("table.selectedNone");
+  // The empty table already names the card the first play must include.
+  if (selected.length === 0) return t("table.selectedNone");
 
   const combo = classify(selected);
   if (combo.type === "invalid") return t("table.selectedInvalid");
   const table = tableCombo(view);
   const label = comboLabel(t, combo, isChop(table, view.table?.chop ?? false, combo));
   if (!canAct(view) || isLegalSelection(view, selected)) return label;
-  if (needsRequired && !selected.some((c) => cardValue(c) === cardValue(requiredCard as Card))) {
-    return `${label} · ${needsRequired}`;
+  const { requiredCard } = view;
+  if (requiredCard && !selected.some((c) => cardValue(c) === cardValue(requiredCard))) {
+    return `${label} · ${t("table.hintRequired", { card: shortCard(requiredCard) })}`;
   }
   if (!table) return label;
   const onTwos = neededOnTwos(t, table);

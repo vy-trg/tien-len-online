@@ -3,7 +3,14 @@ import { useState } from "react";
 import { Hand } from "../components/Hand";
 import { Opponents } from "../components/Seat";
 import { TopBar } from "../components/TopBar";
-import { comboLabel, playableValues, selectionHint, sortHand, tableCombo } from "../game/hand";
+import {
+  comboLabel,
+  playableValues,
+  selectionHint,
+  shortCard,
+  sortHand,
+  tableCombo,
+} from "../game/hand";
 import { localView } from "../game/localView";
 import {
   continueLesson,
@@ -148,7 +155,11 @@ function LessonScreen({ index, onDone }: { index: number; onDone(): void }) {
             </p>
           </>
         ) : (
-          <p className="played-by">{t("table.emptyLead")}</p>
+          <p className="played-by">
+            {view.requiredCard
+              ? t("table.emptyLeadRequired", { card: shortCard(view.requiredCard) })
+              : t("table.emptyLead")}
+          </p>
         )}
       </section>
 
