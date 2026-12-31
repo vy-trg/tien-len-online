@@ -69,7 +69,7 @@ The server decides both; the phone only shows them.
 - **When time runs out**, the server passes, or leads the lowest legal single. The event has `auto: true`. The timeout waits in the same room queue as plays and does nothing if the turn is already over, so a last-moment play never counts twice. There is one extra second for network delay.
 - **A late play or pass never counts for a later turn.** The state has a turn number, and the phone sends it back with each move. If that turn is over, the server answers `TURN_OVER`.
 - **The state holds remaining milliseconds**, never clock times, because phone clocks differ. A tab that was hidden asks for a fresh state (`room:sync`) before it shows the countdown again.
-- **The clock stops** while no human is connected and goes on with at least 10 seconds. After a restart the current turn gets its full time. Bots and practice games have no timer.
+- **The clock stops** while no human is connected, those who wait for the next game included, and goes on with at least 10 seconds. After a restart the current turn gets its full time. Bots and practice games have no timer.
 - **Pause:** any human with cards can pause, 3 times per game, with or without a timer. Only they can resume. It also ends by itself after 5 minutes, or 30 seconds after they disconnect. Then the turn goes on with the time that was left, at least 10 seconds.
 - **A pause is only in memory.** A restart ends it and resets the number of pauses used.
 - **Rollback:** a server version from before the timer cannot replay a log with a `TimerSet` event. It skips those rooms on startup; other rooms are fine.
@@ -83,13 +83,32 @@ Your own seat is at the bottom, the next player in turn on your right. With two 
 - **Nothing moves during a game:** the hint line, the seats and the buttons have fixed places, and a pause or a lost connection is shown in the place of the hint line, so it covers no cards.
 - **Sizes:** on computers the whole table grows with the window. The cards in the hand and on the table are sized from the room they have (`tableCardWidths`). Below 320px of height, as on a phone held sideways with the browser's bars showing, the circles go beside the names and the level of a bot is hidden.
 
+## Joining at any time
+Friends can join with the code, the link or the QR code whenever the room is open.
+
+- **In the lobby** they get a seat at once. If bots took the last seats, the bot added last makes room.
+- **During a game and on the Results screen** they wait and are dealt in from the next game with 0 points, also inside a match. The running game does not change: they have an id, not a seat number.
+- **Four people are a full room**, counting those who wait and not those who left. Bots never make it full.
+- **When the next game starts**, free seats go first, in the order people came. After that each newcomer replaces a bot: the one the host chose on the Results screen (`room:pickBot`), or else the bot added last. Everyone sees the choice.
+- **What they are sent** is `WaitingView` in the `waiting` event. It has no field for cards.
+- **If everyone with a seat leaves**, the first connected person who waits becomes host and the bots finish the game. Otherwise nobody who waits becomes host, also not while the host is offline.
+- **In the event log:** `WaiterJoined`, `WaiterLeft`, `BotPicked`, and `GameStarted.seats` with `{ waiting: id }` for who came in. If nobody from the last game plays on, the lowest card leads, without having to be played.
+- **The QR code** holds the same link as Share. It is made in the browser with [uqr](https://github.com/unjs/uqr) and drawn as an SVG. A code made on `localhost` cannot be opened by a phone; use the network address that Vite prints.
+- **Rollback:** a server version from before this cannot replay a log with these events. It skips those rooms on startup; other rooms are fine.
+
+### Coming back after leaving
+- The browser keeps the seat tokens of the 5 rooms it left last, apart from the session, and sends the matching one with `room:join`. Only that token counts, never the name. An unknown one joins with 0 points.
+- Replay remembers who left (`former` in the room state): the token hash, the room score and the match points. It works them out from the events that were always there, so older logs have them too. The join event says whom it `restores`.
+- The game they left stays lost for them, and its points are included when it ends. Match points are gone after `MatchSet` or a new match.
+- A token restores one place once. If it is used again while that person is in the room (a second tab, or an answer that got lost), the newest connection gets the same place and another token (`TokenReplaced`).
+
 ## Leaving
-Home always offers a way out. It is final: the seat token stops working at once, and nobody plays for the player who left.
+Home always offers a way out. The seat token stops opening the seat at once, and nobody plays for the player who left.
 
 - **During a game, with cards left**, the player is out at once and takes the last place still free, so a later leaver finishes above an earlier one. Their cards stay hidden, and so does how many there were. **Already out of cards**, they keep their place.
 - **The game goes on** without them (`leaveGame` in `packages/rules`, a pure function). If it was their turn, the next player acts with a full clock; otherwise the turn and its time do not change. With one player left, the game ends.
 - **The next game** is for the players who are still in the room, with the points for that number of players. Seats are numbered again. On the Results screen the host can add bots, up to four players; a game needs two.
-- **The room:** the host role moves to the lowest-numbered connected person, the leaver's pause ends, and the others are told. When the last human leaves, the room closes.
+- **The room:** the host role moves to the lowest-numbered connected person, the leaver's pause ends, and the others are told. When the last human leaves, those who wait included, the room closes.
 - **In the event log:** `PlayerLeft` with the room's `phase`, followed by `GameFinished` if that ended the game. `GameStarted` lists the `seats` that play on if someone left. In older logs a bot takes the seat of a player who left between games; those still replay.
 - **Rollback:** a server version from before this cannot replay a log in which someone left mid-game, a bot was added on the Results screen, or a game started with fewer players. It skips those rooms on startup; other rooms are fine.
 
@@ -157,6 +176,7 @@ Strength (`npm run bench:bots`, seeded 4-bot games, the strong bot's seat rotate
 In the last row the single bot is the weaker one. Hard is clearly stronger than Medium, and beats Easy bots far more often than Medium does. The benchmark uses a fixed 40 deals per decision instead of the time budget, so its numbers are repeatable.
 
 ## Credits
+- QR codes: [uqr](https://github.com/unjs/uqr) by Anthony Fu, based on code by Project Nayuki, MIT. "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
 - Card faces: "English pattern" deck by Dmitry Fomin, Wikimedia Commons, CC0 1.0.
 - Card back: a lotus made for this app (`client/public/cards/back.svg`).
 - The patterned card back from "English_pattern_playing_cards_deck_PLUS.svg" (David Bellot, LGPL 2.1) is not used.
