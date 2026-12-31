@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { replay } from "./game/events";
-import { resetTables } from "./testing/db";
+import { resetTables, TEST_DATABASE_URL } from "./testing/db";
 import {
   createHarness,
   emit,
@@ -12,10 +12,12 @@ import {
   type Client,
 } from "./testing/harness";
 import { seededRandomInt } from "./testing/prng";
+import { createDatabaseProxy } from "./testing/proxy";
 
 type Harness = ReturnType<typeof createHarness>;
 
 let running: Harness[] = [];
+let proxy: Awaited<ReturnType<typeof createDatabaseProxy>> | undefined;
 const instance = (options: Parameters<typeof createHarness>[0] = {}) => {
   const h = createHarness({ rand: seededRandomInt(77), botDelayMs: () => 5, ...options });
   running.push(h);
@@ -45,8 +47,13 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.restoreAllMocks();
-  for (const h of running) await h.stop();
-  running = [];
+  try {
+    for (const h of running) await h.stop();
+  } finally {
+    running = [];
+    await proxy?.cut();
+    proxy = undefined;
+  }
 });
 
 describe("two instances on one database", () => {
@@ -159,13 +166,15 @@ describe("losing the lock connection", () => {
 
   it("stops handling events while another instance holds the lock", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const one = instance({ lockRetryMs: 60_000 });
+    // Without the proxy, instance one could reconnect and take the lock back before two tries.
+    proxy = await createDatabaseProxy(TEST_DATABASE_URL);
+    const one = instance({ lockUrl: proxy.url });
     await one.start();
     const [a] = await midGame(one);
     const two = instance();
     await two.start({}, { wait: false });
 
-    await killLockConnection(one.pool);
+    await proxy.cut();
     await waitFor(() => two.app.active, "the second instance to take over");
     expect(one.app.active).toBe(false);
     expect(one.app.rooms.size).toBe(0);
@@ -174,6 +183,8 @@ describe("losing the lock connection", () => {
       code: "SERVER_STARTING",
     });
     expect((await two.rejoin(a.code, a.seatToken)).res).toMatchObject({ ok: true });
+    expect(one.app.active).toBe(false);
+    expect(one.app.rooms.size).toBe(0);
   }, 45_000);
 
   it("notices by itself when the session no longer holds the lock", async () => {
@@ -278,10 +289,13 @@ describe("a paused game", () => {
     expect(paused.pauseTimer).toBeDefined();
 
     await killLockConnection(h.pool);
-    await waitFor(() => !h.app.active, "the lock to be lost");
+    // The app is inactive for only a few milliseconds, but the rebuilt room is there to stay.
+    await waitFor(() => {
+      const room = h.app.rooms.get(a.code);
+      return h.app.active && room !== undefined && room !== paused;
+    }, "the lock to be lost and taken again");
     expect(paused.pauseTimer).toBeUndefined();
     expect(paused.clockTimer).toBeUndefined();
-    await waitFor(() => h.app.active, "the lock to be back");
     const a2 = await h.rejoin(a.code, a.seatToken);
     expect(a2.res).toMatchObject({ ok: true });
     await waitFor(() => a2.states.length > 0, "state");
