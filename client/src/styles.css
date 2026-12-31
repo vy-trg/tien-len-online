@@ -1843,6 +1843,23 @@ html:has(.stage) {
       text-align: left;
     }
 
+    /* The cards follow the name; the status has the line below to itself. */
+    .opponent[data-at="top"] {
+      grid-template:
+        "avatar name fan ." auto "avatar status status status" auto / auto minmax(0, auto)
+        auto minmax(0, 1fr);
+      gap: 2px 0.4rem;
+
+      .avatar {
+        /* Room for the warning beside the ring. */
+        margin-right: 0.6rem;
+      }
+
+      .fan {
+        margin-left: 0;
+      }
+    }
+
     .opponent[data-at="left"] {
       justify-self: start;
     }
