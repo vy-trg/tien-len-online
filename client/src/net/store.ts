@@ -43,6 +43,13 @@ export interface ClientState {
    * because the tab was hidden and no fresh state has come since.
    */
   clockFrom: number | null;
+  /**
+   * Which connection `view` came through. The first view of each is only a new start: what
+   * happened before it was missed.
+   */
+  connection: number;
+  /** My play or pass for the turn in `view` was sent, and not refused. */
+  moved: boolean;
   /** The newest automatic play, for a moment. */
   auto: { seat: number; cards: Card[] | null } | null;
   /** The newest player who left during the game, for a moment. */
@@ -91,6 +98,8 @@ export function createStore(socket: NetSocket) {
     kicked: false,
     view: null,
     clockFrom: null,
+    connection: 0,
+    moved: false,
     auto: null,
     left: null,
     session: loadSession(),
@@ -108,6 +117,7 @@ export function createStore(socket: NetSocket) {
   let outOfDate = false;
   let syncId = 0;
   let viewAt = 0;
+  let connections = 0;
   /** The socket was closed because the tab was hidden; open it when the tab is back. */
   let asleep = false;
   /** Number of the newest rejoin and of the newest create or join; older ones are ignored. */
@@ -197,8 +207,12 @@ export function createStore(socket: NetSocket) {
     const id = `${state.view?.gameId}/${turn?.turn}`;
     if (movedIn === id) return { ok: false };
     movedIn = id;
+    set({ moved: true });
     const ack = await act(event, payload || turn ? { ...payload, ...turn } : undefined);
-    if (movedIn === id && (!ack.ok || !turn)) movedIn = null;
+    if (movedIn === id && (!ack.ok || !turn)) {
+      movedIn = null;
+      set({ moved: false });
+    }
     return ack;
   }
 
@@ -324,6 +338,7 @@ export function createStore(socket: NetSocket) {
   }
 
   socket.on("connect", () => {
+    connections++;
     set({ connected: true, kicked: false });
     for (const resolve of waiters.splice(0)) resolve(true);
     rejoin();
@@ -345,6 +360,8 @@ export function createStore(socket: NetSocket) {
     set({
       view,
       clockFrom: outOfDate ? null : viewAt,
+      connection: connections,
+      moved: movedIn !== null && movedIn === `${view.gameId}/${view.turn}`,
       error: samePhase && !resumed ? state.error : null,
     });
   });
