@@ -37,6 +37,7 @@ const view = (over: Partial<StateView> = {}): StateView => ({
   clock: null,
   pause: null,
   myAuto: null,
+  waiting: [],
   match: null,
   turn: null,
   ...over,
@@ -145,6 +146,8 @@ describe("quick rules sheet", () => {
           view={view({ phase: "finished", whoseTurn: null, finishOrder: [1, 0, 2] })}
           error={null}
           again={vi.fn()}
+          code="ABCDE"
+          pickBot={vi.fn()}
           addBot={vi.fn()}
           leave={vi.fn()}
           onFullRules={onFullRules}

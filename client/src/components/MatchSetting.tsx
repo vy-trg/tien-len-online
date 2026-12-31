@@ -7,27 +7,28 @@ import { RoomSetting } from "./RoomSetting";
 const CHOICES: readonly (MatchTarget | null)[] = [null, 10];
 
 interface Props {
-  view: StateView;
+  isHost: boolean;
+  match: StateView["match"];
   setMatch(target: MatchTarget | null): void;
 }
 
 /** Whether the room plays a match. Switching it off asks first if there are points to lose. */
-export function MatchSetting({ view, setMatch }: Props) {
+export function MatchSetting({ isHost, match, setMatch }: Props) {
   const { t } = useI18n();
   const [opener, setOpener] = useState<HTMLElement | null>(null);
   const close = () => setOpener(null);
   return (
     <>
       <RoomSetting
-        view={view}
+        isHost={isHost}
         title={t("match.setting")}
         choices={CHOICES}
-        value={view.match?.target ?? null}
+        value={match?.target ?? null}
         name={(target) =>
           target === null ? t("match.noLimit") : t("match.pointsMany", { count: target })
         }
         choose={(target, event) => {
-          if (target === null && view.match?.points) setOpener(event.currentTarget);
+          if (target === null && match?.points) setOpener(event.currentTarget);
           else setMatch(target);
         }}
       />

@@ -6,6 +6,7 @@ import { ErrorLine, Toast } from "../components/Common";
 import { EarlierPlays } from "../components/EarlierPlays";
 import { Hand } from "../components/Hand";
 import { leaveCase, useLeaveDialog } from "../components/Leave";
+import type { Invite } from "../components/InviteCard";
 import { QuickRules } from "../components/QuickRules";
 import { MySeat, Opponents } from "../components/Seat";
 import { useStage } from "../components/Stage";
@@ -45,6 +46,8 @@ interface Props {
   clockFrom?: number | null;
   /** Practice games only: Home asks, then leaves, and a Hint button shows one legal play. */
   practice?: { onHome(): void; hint(): Card[] | null };
+  /** Not in practice games. */
+  invite?: Invite;
   /** What just happened, for the cards that move. */
   flow?: Flow;
 }
@@ -88,6 +91,7 @@ export function Table({
   leave,
   clockFrom = null,
   practice,
+  invite,
   flow,
 }: Props) {
   const { t } = useI18n();
@@ -343,6 +347,7 @@ export function Table({
         <QuickRules
           returnTo={rulesOpener}
           onClose={() => setRulesOpener(null)}
+          invite={invite}
           status={{
             text: statusText,
             time: pauseTime || (myClock && <Clock clock={myClock} from={clockFrom} />),

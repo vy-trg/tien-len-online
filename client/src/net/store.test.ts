@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StateView } from "../protocol";
 import { FakeSocket } from "../testing/fakeSocket";
+import { waitingViewOf } from "../testing/view";
 import { createStore } from "./store";
 
 const view = (over: Partial<StateView> = {}): StateView => ({
@@ -11,6 +12,7 @@ const view = (over: Partial<StateView> = {}): StateView => ({
   clock: null,
   pause: null,
   myAuto: null,
+  waiting: [],
   match: null,
   turn: null,
   seat: 0,
@@ -750,5 +752,97 @@ describe("subscribe", () => {
     listener.mockClear();
     socket.fire("state", view({ seat: 1 }));
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("waiting for the next game, and coming back to a room", () => {
+  const former = () => JSON.parse(localStorage.getItem("tienlen.formerSeats") ?? "[]");
+  const waiting = waitingViewOf();
+  const join = async (store: ReturnType<typeof createStore>, code = "ABCDE") => {
+    const joined = store.join(code, "An");
+    if (!socket.connected) socket.connectNow();
+    expect(await joined).toBe(true);
+    return socket.eventsOf("room:join").at(-1)!.payload;
+  };
+
+  it("shows the waiting view until the first state of the next game", () => {
+    saveSession();
+    const store = createStore(socket);
+    socket.connectNow();
+    socket.fire("waiting", waiting);
+    expect(store.getState()).toMatchObject({ waiting, view: null });
+    socket.fire("state", view({ phase: "playing" }));
+    expect(store.getState()).toMatchObject({ waiting: null, view: { phase: "playing" } });
+  });
+
+  it("keeps the token of a room it left, apart from the session, and sends it on the next join", async () => {
+    saveSession();
+    const store = createStore(socket);
+    socket.connectNow();
+    await store.leave();
+    expect(localStorage.getItem("tienlen.session")).toBeNull();
+    expect(former()).toEqual([SESSION]);
+
+    const reloaded = new FakeSocket();
+    createStore(reloaded);
+    expect(reloaded.connectCalls).toBe(0);
+
+    socket.answers["room:join"] = { ok: true, seatToken: "new" };
+    expect(await join(store)).toEqual({ code: "ABCDE", name: "An", seatToken: "tok" });
+    expect(store.getState().session).toEqual({ code: "ABCDE", seatToken: "new" });
+    await store.leave();
+    expect(former()).toEqual([{ code: "ABCDE", seatToken: "new" }]);
+    expect(await join(store, "OTHER")).toEqual({ code: "OTHER", name: "An", seatToken: undefined });
+  });
+
+  it("keeps only the 5 newest rooms, and survives a corrupt value", async () => {
+    localStorage.setItem("tienlen.formerSeats", '[{"code":3},null,"x"]');
+    const store = createStore(socket);
+    for (const code of ["AAAAA", "BBBBB", "CCCCC", "DDDDD", "EEEEE", "FFFFF"]) {
+      socket.answers["room:join"] = { ok: true, seatToken: `t-${code}` };
+      await join(store, code);
+      await store.leave();
+    }
+    expect(former().map((s: { code: string }) => s.code)).toEqual([
+      "FFFFF",
+      "EEEEE",
+      "DDDDD",
+      "CCCCC",
+      "BBBBB",
+    ]);
+    localStorage.setItem("tienlen.formerSeats", "{nope");
+    expect(await join(store, "AAAAA")).toMatchObject({ seatToken: undefined });
+  });
+
+  it("keeps the token too when only the answer to the leaving was lost", async () => {
+    vi.useFakeTimers();
+    saveSession();
+    createStore(socket);
+    socket.answers["room:rejoin"] = { ok: false, code: "INVALID_TOKEN" };
+    socket.connectNow();
+    await flush();
+    expect(former()).toEqual([SESSION]);
+  });
+
+  it("a tab whose place another tab took over does not touch what that one saved", async () => {
+    vi.useFakeTimers();
+    saveSession();
+    createStore(socket);
+    const newer = JSON.stringify({ code: "ABCDE", seatToken: "newer" });
+    localStorage.setItem("tienlen.session", newer);
+    socket.answers["room:rejoin"] = { ok: false, code: "INVALID_TOKEN" };
+    socket.connectNow();
+    await flush();
+    expect(localStorage.getItem("tienlen.session")).toBe(newer);
+    expect(former()).toEqual([]);
+  });
+
+  it("tells for a moment who joined", () => {
+    vi.useFakeTimers();
+    const store = createStore(socket);
+    socket.fire("player:joined", { name: "Bo", back: true });
+    expect(store.getState().joined).toEqual({ name: "Bo", back: true });
+    vi.advanceTimersByTime(5000);
+    expect(store.getState().joined).toBeNull();
   });
 });

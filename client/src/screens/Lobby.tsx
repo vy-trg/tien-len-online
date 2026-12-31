@@ -2,15 +2,14 @@ import { useState } from "react";
 import { AddBot } from "../components/AddBot";
 import { Badge, BotBadge, ErrorLine } from "../components/Common";
 import { leaveCase, useLeaveDialog } from "../components/Leave";
+import { InviteCard } from "../components/InviteCard";
 import { MatchSetting } from "../components/MatchSetting";
 import { QuickRules } from "../components/QuickRules";
 import { TimerSetting } from "../components/TimerSetting";
 import { TopBar } from "../components/TopBar";
-import { copyText } from "../lib/clipboard";
+import { MAX_PLAYERS } from "../game/roomPeople";
 import { useI18n } from "../i18nContext";
 import type { Difficulty, MatchTarget, StateView, TurnSeconds } from "../protocol";
-
-const MAX_PLAYERS = 4;
 
 interface Props {
   view: StateView;
@@ -36,54 +35,18 @@ export function Lobby({
   onFullRules,
 }: Props) {
   const { t } = useI18n();
-  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const leaving = useLeaveDialog(leaveCase(view), leave);
   const [rulesOpener, setRulesOpener] = useState<HTMLElement | null>(null);
   const isHost = view.host === view.seat;
   const full = view.players.length >= MAX_PLAYERS;
   const enough = view.players.length >= 2;
-  const link = `${location.origin}/?room=${code}`;
-
-  async function copy() {
-    setCopyState((await copyText(code)) ? "copied" : "failed");
-  }
-
-  async function share() {
-    const text = t("lobby.shareText", { code });
-    if (typeof navigator.share === "function") {
-      try {
-        await navigator.share({ title: t("app.name"), text, url: link });
-      } catch {
-        // The player closed the share sheet.
-      }
-      return;
-    }
-    setCopyState((await copyText(`${text} ${link}`)) ? "copied" : "failed");
-  }
 
   return (
     <main className="screen lobby">
       <TopBar onHome={leaving.open} onRules={(e) => setRulesOpener(e.currentTarget)} />
       <h1 className="screen-title">{t("lobby.title")}</h1>
 
-      <section className="code-card">
-        <p className="label">{t("lobby.codeLabel")}</p>
-        <p className="room-code" data-testid="room-code">
-          {code}
-        </p>
-        <div className="row">
-          <button type="button" className="btn" onClick={copy}>
-            {t("lobby.copy")}
-          </button>
-          <button type="button" className="btn" onClick={share}>
-            {t("lobby.share")}
-          </button>
-        </div>
-        <p className="hint" role="status">
-          {copyState === "copied" && t("lobby.copied")}
-          {copyState === "failed" && t("lobby.copyFailed")}
-        </p>
-      </section>
+      <InviteCard code={code} />
 
       <section>
         <h2>{t("lobby.seats")}</h2>
@@ -112,8 +75,8 @@ export function Lobby({
         </ul>
       </section>
 
-      <MatchSetting view={view} setMatch={setMatch} />
-      <TimerSetting view={view} setTimer={setTimer} />
+      <MatchSetting isHost={isHost} match={view.match} setMatch={setMatch} />
+      <TimerSetting isHost={isHost} turnSeconds={view.turnSeconds} setTimer={setTimer} />
 
       <div className="actions">
         {isHost ? (

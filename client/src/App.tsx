@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ConnectionBanner, Toast } from "./components/Common";
 import { SoundProvider } from "./components/Sound";
 import { Stage } from "./components/Stage";
+import { isFull } from "./game/roomPeople";
 import { useGameFlow } from "./game/useGameFlow";
 import { useGameSounds } from "./game/useGameSounds";
 import { I18nProvider, useI18n } from "./i18nContext";
@@ -14,6 +15,7 @@ import { Results } from "./screens/Results";
 import { Rules } from "./screens/Rules";
 import { autoText, Table } from "./screens/Table";
 import { Tutorial } from "./screens/Tutorial";
+import { Waiting } from "./screens/Waiting";
 
 /** Connecting longer than this usually means that a sleeping host is starting up. */
 const WAKING_AFTER_MS = 3000;
@@ -59,7 +61,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
   const connecting = state.wanted && !state.connected;
   const showBanner = useAfterDelay(connecting || state.starting || state.kicked, bannerDelayMs);
   const waking = useAfterDelay(connecting, WAKING_AFTER_MS);
-  const { view, session, error, notice } = state;
+  const { view, waiting, session, error, notice } = state;
   const { clockFrom, moved, connection: viaConnection } = state;
   const { flow, takeFocus } = useGameFlow(view, {
     connection: viaConnection,
@@ -73,10 +75,12 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
   );
   /** The room phase the full rules were opened in; the next phase takes over the screen. */
   const [rulesIn, setRulesIn] = useState<string | null>(null);
-  const phaseId = view && `${session?.code}/${view.gameId}/${view.phase}`;
+  const inRoom = view ?? waiting;
+  const code = session?.code ?? "";
+  const phaseId = inRoom && `${code}/${inRoom.gameId}/${inRoom.phase}`;
   const rulesInRoom = phaseId !== null && rulesIn === phaseId;
   // Rules, tutorial and practice need no server, so a lost connection does not matter there.
-  const offlinePage = !view && !session && page !== "home";
+  const offlinePage = !inRoom && !session && page !== "home";
   useEffect(() => {
     document.documentElement.scrollTop = 0;
   }, [page, rulesInRoom]);
@@ -84,7 +88,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
     if (offlinePage) store.cancelEntry();
   }, [offlinePage, store]);
   // The view only arrives once the seat is ours, so a failed or pending rejoin keeps the invitation.
-  const seatedByInvite = view !== null && session?.code === initialCode.toUpperCase();
+  const seatedByInvite = inRoom !== null && session?.code === initialCode.toUpperCase();
   useEffect(() => {
     if (seatedByInvite) forgetInvite();
   }, [seatedByInvite]);
@@ -106,8 +110,12 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
     }
     return view.phase === "playing" && view.hand.length > 0 ? null : autoText(t, auto.cards);
   }
-  const { left } = state;
-  const news = left ? t("table.playerLeft", { name: left.name }) : autoPlayNews();
+  const { left, joined } = state;
+  const news = left
+    ? t("table.playerLeft", { name: left.name })
+    : joined
+      ? t(joined.back ? "table.playerBack" : "table.playerJoined", { name: joined.name })
+      : autoPlayNews();
 
   let screen;
   if (offlinePage) {
@@ -119,7 +127,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
       ) : (
         <Practice onHome={goHome} onFullRules={() => setPage("practiceRules")} />
       );
-  } else if (!view) {
+  } else if (!inRoom) {
     screen = session ? (
       <main className="screen">
         <p className="hint" role="status">
@@ -143,11 +151,26 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
     );
   } else if (rulesInRoom) {
     screen = <Rules onHome={() => setRulesIn(null)} inRoom />;
+  } else if (!view) {
+    screen = waiting && (
+      <Waiting
+        view={waiting}
+        code={code}
+        error={error}
+        again={store.again}
+        leave={store.leave}
+        addBot={store.addBot}
+        pickBot={store.pickBot}
+        setTimer={store.setTimer}
+        setMatch={store.setMatch}
+        onFullRules={() => setRulesIn(phaseId)}
+      />
+    );
   } else if (view.phase === "lobby") {
     screen = (
       <Lobby
         view={view}
-        code={session?.code ?? ""}
+        code={code}
         error={error}
         addBot={store.addBot}
         start={store.start}
@@ -169,15 +192,18 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
         resume={store.resume}
         leave={store.leave}
         clockFrom={state.clockFrom}
+        invite={{ code, full: isFull(view) }}
       />
     );
   } else {
     screen = (
       <Results
         view={view}
+        code={code}
         error={error}
         again={store.again}
         addBot={store.addBot}
+        pickBot={store.pickBot}
         leave={store.leave}
         setTimer={store.setTimer}
         setMatch={store.setMatch}

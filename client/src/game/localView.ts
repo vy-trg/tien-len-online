@@ -73,6 +73,7 @@ export function localView({ id, game, tableIsChop, round }: LocalGame, myName: s
     clock: null,
     pause: null,
     myAuto: null,
+    waiting: [],
     match: null,
     turn: null,
   };

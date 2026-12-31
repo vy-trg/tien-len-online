@@ -4,6 +4,7 @@ import { App } from "./App";
 import { createStore } from "./net/store";
 import type { StateView } from "./protocol";
 import { FakeSocket } from "./testing/fakeSocket";
+import { viewOf, waitingViewOf } from "./testing/view";
 
 const lobbyView: StateView = {
   phase: "lobby",
@@ -26,6 +27,7 @@ const lobbyView: StateView = {
   clock: null,
   pause: null,
   myAuto: null,
+  waiting: [],
   match: null,
   turn: null,
 };
@@ -206,6 +208,40 @@ describe("App", () => {
     socket.answers["room:rejoin"] = { ok: true, seat: 0 };
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(screen.queryByText("Reconnecting…")).toBeNull();
+  });
+
+  it("waits for the next game, reads the full rules, and is dealt in", () => {
+    localStorage.setItem("tienlen.session", JSON.stringify({ code: "ABCDE", seatToken: "t" }));
+    history.replaceState(null, "", "/?room=ABCDE");
+    const { socket } = setup();
+    act(() => socket.fire("waiting", waitingViewOf()));
+    expect(location.search).toBe("");
+    expect(screen.getByText("You're in room ABCDE")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Read the rules" }));
+    fireEvent.click(screen.getByRole("button", { name: "Read the full rules" }));
+    expect(screen.queryByText("You're in room ABCDE")).toBeNull();
+    act(() => socket.fire("waiting", waitingViewOf({ phase: "finished" })));
+    expect(screen.getByText("The host can start the next game now.")).toBeTruthy();
+    act(() => socket.fire("state", viewOf({ gameId: "room:2" })));
+    expect(screen.getByRole("button", { name: "Pass" })).toBeTruthy();
+  });
+
+  it.each([
+    [false, "Bo joined and plays from the next game."],
+    [true, "Bo is back."],
+  ])("tells the table and the results who came in (back: %s)", (back, text) => {
+    localStorage.setItem("tienlen.session", JSON.stringify({ code: "ABCDE", seatToken: "t" }));
+    const { socket } = setup();
+    act(() => socket.fire("state", viewOf()));
+    act(() => socket.fire("player:joined", { name: "Bo", back }));
+    expect(screen.getByText(text).closest(".message")).toBeTruthy();
+    act(() =>
+      socket.fire(
+        "state",
+        viewOf({ gameId: "room:2", phase: "finished", finishOrder: [0, 1, 2, 3] }),
+      ),
+    );
+    expect(screen.getByText(text).parentElement!.className).toContain("results");
   });
 
   describe("from an invite link", () => {

@@ -47,6 +47,7 @@ function view(over: Partial<StateView> = {}): StateView {
     clock: null,
     pause: null,
     myAuto: null,
+    waiting: [],
     match: null,
     turn: null,
     ...over,
@@ -1233,8 +1234,8 @@ describe("Table", () => {
     stay: "Keep playing",
     leave: "Leave",
     home: "Home",
-    hand: "You will be out of this game and can't come back.",
-    out: "Your place in this game stays. You cannot come back to this room.",
+    hand: "You will be out of this game. If you come back, you play from the next one.",
+    out: "Your place in this game stays. If you come back, you play from the next game.",
     closes: "Nobody else is here, so the room will close.",
   };
   const VI_LEAVE = {
@@ -1242,8 +1243,8 @@ describe("Table", () => {
     stay: "Chơi tiếp",
     leave: "Rời phòng",
     home: "Trang chủ",
-    hand: "Bạn sẽ ra khỏi ván này và không quay lại được.",
-    out: "Thứ hạng của bạn trong ván này vẫn giữ nguyên. Bạn sẽ không quay lại phòng này được.",
+    hand: "Bạn sẽ ra khỏi ván này. Nếu quay lại, bạn chơi từ ván sau.",
+    out: "Thứ hạng của bạn trong ván này vẫn giữ nguyên. Nếu quay lại, bạn chơi từ ván sau.",
     closes: "Không còn ai khác nên phòng sẽ đóng.",
   };
   const alone = { players: [player(0), player(1, { bot: true, difficulty: "easy" as const })] };
@@ -1288,6 +1289,8 @@ describe("Results", () => {
     view: v,
     error: null,
     again: vi.fn(),
+    code: "ABCDE",
+    pickBot: vi.fn(),
     leave: vi.fn(),
     addBot: vi.fn(),
   });

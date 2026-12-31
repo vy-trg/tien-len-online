@@ -41,6 +41,7 @@ const view = (over: Partial<StateView> = {}): StateView => ({
   clock: null,
   pause: null,
   myAuto: null,
+  waiting: [],
   turn: null,
   match: { target: 10, points: [5, 8, 0], lastGame: [2, 3, 0], winner: null },
   ...over,
@@ -56,6 +57,8 @@ const results = (v: StateView, lang?: Lang) => {
       view={v}
       error={null}
       again={vi.fn()}
+      code="ABCDE"
+      pickBot={vi.fn()}
       leave={vi.fn()}
       addBot={vi.fn()}
       setTimer={vi.fn()}

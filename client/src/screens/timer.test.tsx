@@ -39,6 +39,7 @@ const view = (over: Partial<StateView> = {}): StateView => ({
   clock: { remainingMs: 30_000, totalMs: 30_000 },
   pause: null,
   myAuto: null,
+  waiting: [],
   match: null,
   turn: null,
   ...over,
@@ -353,6 +354,8 @@ describe("the timer setting", () => {
         view={v}
         error={null}
         again={vi.fn()}
+        code="ABCDE"
+        pickBot={vi.fn()}
         addBot={vi.fn()}
         leave={vi.fn()}
         setTimer={setTimer}
