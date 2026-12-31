@@ -275,7 +275,14 @@ describe("the end of a game", () => {
 });
 
 describe("cards that move", () => {
-  let animations: { cancel: ReturnType<typeof vi.fn>; onfinish: (() => void) | null }[];
+  let animations: {
+    element: Element;
+    options: KeyframeAnimationOptions;
+    cancel: ReturnType<typeof vi.fn>;
+    onfinish: (() => void) | null;
+  }[];
+  /** How "The table is empty" comes in; undefined when it is just there. */
+  const textFade = () => animations.find((a) => a.element.matches(".table-empty"));
   let reduced = false;
   const layer = () => document.querySelector(".flights")!;
   const flying = () => layer().querySelectorAll(".flight").length;
@@ -285,8 +292,13 @@ describe("cards that move", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: reduced && query.includes("reduced-motion"),
     }));
-    Element.prototype.animate = function () {
-      const animation = { cancel: vi.fn(), onfinish: null };
+    Element.prototype.animate = function (_, options) {
+      const animation = {
+        element: this,
+        options: options as KeyframeAnimationOptions,
+        cancel: vi.fn(),
+        onfinish: null,
+      };
       animations.push(animation);
       return animation as unknown as Animation;
     };
@@ -305,6 +317,57 @@ describe("cards that move", () => {
     tap();
     expect(flying()).toBe(0);
     expect(animations.every((a) => a.cancel.mock.calls.length > 0)).toBe(true);
+  });
+
+  it("the text on the empty table fades in after the last card of the deal", async () => {
+    const { next } = await open(lobby);
+    await next(viewOf());
+    await wait(20);
+    expect(textFade()!.options).toMatchObject({ delay: 1290, fill: "backwards" });
+    // It is there for screen readers all the time.
+    expect(screen.getByText(/^The table is empty/)).toBeTruthy();
+    await wait(1400);
+    expect(textFade()!.cancel).not.toHaveBeenCalled();
+    fireEvent.pointerDown(document.body);
+    expect(textFade()!.cancel).not.toHaveBeenCalled();
+  });
+
+  it("a tap that ends the deal shows the text at once", async () => {
+    const { next } = await open(lobby);
+    await next(viewOf());
+    await wait(500);
+    tap();
+    expect(textFade()!.cancel).toHaveBeenCalled();
+    // And the next deal hides it again.
+    await next(over());
+    tap();
+    animations = [];
+    await next(viewOf({ gameId: "room:2" }));
+    await wait(20);
+    expect(textFade()!.cancel).not.toHaveBeenCalled();
+    tap();
+    expect(textFade()!.cancel).toHaveBeenCalled();
+  });
+
+  it("the text waits for a cleared table too, but not with reduced motion", async () => {
+    const before = viewOf({ whoseTurn: 1, table: table("9H", 2) });
+    const { next } = await open(before);
+    await next(viewOf({ whoseTurn: 2 }));
+    await wait(20);
+    expect(textFade()!.options.delay).toBe(520);
+    reduced = true;
+    await next(before);
+    await wait(20);
+    animations = [];
+    await next(viewOf({ whoseTurn: 2 }));
+    await wait(20);
+    expect(animations.length).toBeGreaterThan(0);
+    expect(textFade()).toBeUndefined();
+    await next(over());
+    tap();
+    await next(viewOf({ gameId: "room:2" }));
+    await wait(20);
+    expect(textFade()).toBeUndefined();
   });
 
   it("a load in the middle of the first move does not deal again", async () => {

@@ -47,7 +47,9 @@ export function useGameFlow(
   useEffect(() => {
     if (!dealing || gameId === undefined) return;
     writeSession(DEALT_KEY, gameId);
-    return untilSkipped(DEAL_MS, "pointerdown", () => setFlow((f) => ({ ...f, dealing: false })));
+    return untilSkipped(DEAL_MS, "pointerdown", (dealSkipped) =>
+      setFlow((f) => ({ ...f, dealing: false, dealSkipped })),
+    );
   }, [dealing, gameId]);
   useEffect(() => {
     if (!held) return;
@@ -67,18 +69,23 @@ export function useGameFlow(
   return { flow, takeFocus };
 }
 
-/** Calls `end` after `ms`, or at the first tap or key. */
-function untilSkipped(ms: number, tap: "pointerdown" | "click", end: () => void): () => void {
+/** Calls `end` after `ms`, or at the first tap or key; it is told which. */
+function untilSkipped(
+  ms: number,
+  tap: "pointerdown" | "click",
+  end: (skipped: boolean) => void,
+): () => void {
+  const skip = () => end(true);
   const onKey = (event: KeyboardEvent) => {
-    if (!event.repeat) end();
+    if (!event.repeat) skip();
   };
-  const id = setTimeout(end, ms);
+  const id = setTimeout(() => end(false), ms);
   // Capture: the tap that caused this is already past the document and does not count.
-  document.addEventListener(tap, end, true);
+  document.addEventListener(tap, skip, true);
   document.addEventListener("keydown", onKey, true);
   return () => {
     clearTimeout(id);
-    document.removeEventListener(tap, end, true);
+    document.removeEventListener(tap, skip, true);
     document.removeEventListener("keydown", onKey, true);
   };
 }

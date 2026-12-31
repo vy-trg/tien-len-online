@@ -18,6 +18,8 @@ export interface Flow {
   /** Counts the changes that cards move for. */
   readonly moves: number;
   readonly dealing: boolean;
+  /** A tap or a key ended the deal before the last card was there. */
+  readonly dealSkipped: boolean;
   /** The table to keep on the screen for a moment, although the game is over. */
   readonly held: StateView | null;
   /** This game ended while it was on the screen. */
@@ -33,6 +35,7 @@ export const startFlow = (view: StateView | null, connection: number): Flow => (
   step: 0,
   moves: 0,
   dealing: false,
+  dealSkipped: false,
   held: null,
   ended: false,
   won: false,
@@ -70,6 +73,7 @@ export function nextFlow(flow: Flow, view: StateView | null, now: Circumstances)
     step: flow.step + (Object.values(changes).includes(true) ? 1 : 0),
     moves: flow.moves + ((deal || moved) && !hidden ? 1 : 0),
     dealing: deal || (flow.dealing && sameGame && !moved && !over),
+    dealSkipped: flow.dealSkipped && !deal,
     held: hold ? view : over ? flow.held : null,
     ended: over && (prev.phase === "playing" || flow.ended),
     won: changes.win || (over && flow.won),
