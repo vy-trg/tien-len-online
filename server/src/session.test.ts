@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cardValue } from "@tien-len/rules";
+import { applyAction, cardValue, fullDeck, startLaterGame } from "@tien-len/rules";
 import { replay } from "./game/events";
-import { botDelayMs } from "./socket";
+import { botDelayMs, botWaitMs } from "./socket";
 import { attachBot, pickMove } from "./testing/bot";
 import { resetTables } from "./testing/db";
 import { createHarness, emit, last, waitFor, type Client } from "./testing/harness";
@@ -378,5 +378,19 @@ describe("botDelayMs", () => {
     expect(Math.min(...delays)).toBeGreaterThanOrEqual(600);
     expect(Math.max(...delays)).toBeLessThanOrEqual(900);
     expect(new Set(delays).size).toBeGreaterThan(50);
+  });
+});
+
+describe("botWaitMs", () => {
+  const shortest = () => 0;
+  const deck = fullDeck();
+  const hands = [0, 1].map((seat) => deck.slice(seat * 13, (seat + 1) * 13));
+  const start = startLaterGame(hands, [0, 1]);
+
+  it("leaves time for the deal before the first move of a game only", () => {
+    expect(botWaitMs(start, shortest)).toBe(2000);
+    const played = applyAction(start, { type: "play", seat: 0, cards: hands[0]!.slice(0, 1) });
+    if (!played.ok) throw new Error(played.reason);
+    expect(botWaitMs(played.state, shortest)).toBe(600);
   });
 });

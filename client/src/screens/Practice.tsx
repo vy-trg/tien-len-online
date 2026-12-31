@@ -4,7 +4,7 @@ import { QuickRules } from "../components/QuickRules";
 import { useStage } from "../components/Stage";
 import { TopBar } from "../components/TopBar";
 import { localView, MY_SEAT, type LocalAction } from "../game/localView";
-import { act, botAct, browserRandomInt, startPractice, suggest } from "../game/practice";
+import { act, botAct, botWaitMs, browserRandomInt, startPractice, suggest } from "../game/practice";
 import type { MessageKey } from "../i18n";
 import { useI18n } from "../i18nContext";
 import { Table } from "./Table";
@@ -27,10 +27,9 @@ export function Practice({ onHome, onFullRules, rand = browserRandomInt }: Props
 
   useEffect(() => {
     if (over || game.whoseTurn === MY_SEAT) return;
-    // The same pace as bots at a real table.
-    const id = setTimeout(() => setPractice(botAct), 600 + browserRandomInt(301));
+    const id = setTimeout(() => setPractice(botAct), botWaitMs(practice));
     return () => clearTimeout(id);
-  }, [game, over]);
+  }, [practice, game, over]);
 
   function move(action: LocalAction): boolean {
     if (game.whoseTurn !== MY_SEAT) return false;

@@ -1,8 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { card } from "./cards";
+import { card, fullDeck } from "./cards";
 import {
   applyAction,
   isGameOver,
+  leaveGame,
+  nobodyHasPlayed,
   nextSeat,
   startFirstGame,
   startLaterGame,
@@ -248,5 +250,24 @@ describe("finishing", () => {
     );
     expect(s.finished).toEqual([0, 2, 1, 3]);
     expect(isGameOver(s)).toBe(true);
+  });
+});
+
+describe("nobodyHasPlayed", () => {
+  const deck = fullDeck();
+  const dealt = [0, 1, 2].map((seat) => deck.slice(seat * 13, (seat + 1) * 13));
+  const start = startLaterGame(dealt, [0, 1, 2]);
+  const lead: Action = { type: "play", seat: 0, cards: dealt[0]!.slice(0, 1) };
+
+  test("is true until the first play, also when someone left before it", () => {
+    expect(nobodyHasPlayed(start)).toBe(true);
+    expect(nobodyHasPlayed(leaveGame(start, 0))).toBe(true);
+    expect(nobodyHasPlayed(run(start, lead))).toBe(false);
+  });
+
+  test("stays false when the only one who played leaves and a new round starts", () => {
+    const next = run(leaveGame(run(start, lead), 0), pass(2), pass(1));
+    expect(next.table).toBeNull();
+    expect(nobodyHasPlayed(next)).toBe(false);
   });
 });

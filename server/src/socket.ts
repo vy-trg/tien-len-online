@@ -3,7 +3,7 @@ import type { Server, Socket } from "socket.io";
 import { z } from "zod";
 import type { EventStore } from "./db/eventStore";
 import type { ErrorCode } from "./errors";
-import { isGameOver } from "@tien-len/rules";
+import { isGameOver, nobodyHasPlayed, type GameState } from "@tien-len/rules";
 import { chooseBotMove } from "./game/bots/index";
 import { toBotView } from "./game/bots/view";
 import {
@@ -64,6 +64,12 @@ const MAX_PAUSES = 3;
 
 /** A human-feeling pause: 600-900 ms. */
 export const botDelayMs = (rand: RandomInt = cryptoRandomInt): number => 600 + rand(301);
+
+/** Added before the first move of a game: the players still see the cards being dealt. */
+const DEAL_MS = 1400;
+/** What a bot waits before it moves, unless tests set the delay. */
+export const botWaitMs = (game: GameState, rand?: RandomInt): number =>
+  botDelayMs(rand) + (nobodyHasPlayed(game) ? DEAL_MS : 0);
 
 export interface SocketHandlers {
   /** Starts what every room is waiting for: a bot or a turn clock (used after recovery). */
@@ -132,7 +138,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
   const { store, rooms, isActive } = deps;
   const rand = deps.rand ?? cryptoRandomInt;
   const now = deps.now ?? Date.now;
-  const botDelay = deps.botDelayMs ?? (() => botDelayMs());
+  const botDelay = deps.botDelayMs ?? botWaitMs;
   const inFlight = new Set<Promise<void>>();
 
   /** Runs `work`, reports its failure, and lets drain() wait for it. */
@@ -293,6 +299,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
     if (isGameOver(game)) return;
     const seat = game.whoseTurn;
     if (!room.state.players[seat]?.bot) return;
+    const waitMs = delayMs ?? botDelay(game);
     room.botTimer = setTimeout(() => {
       room.botTimer = undefined;
       track(
@@ -302,7 +309,7 @@ export function registerSocketHandlers(io: Server, deps: Deps): SocketHandlers {
           scheduleBot(room, RETRY_MS);
         },
       );
-    }, delayMs ?? botDelay());
+    }, waitMs);
   }
 
   async function botTurn(room: Room, seat: number): Promise<void> {
