@@ -444,6 +444,13 @@ input[aria-invalid="true"] {
   gap: 0.75rem;
 }
 
+/* A phone on its side: all of the QR code has to fit in what the sheet shows at once. */
+@container stage (max-height: 30rem) {
+  .code-card-body {
+    --qr: 10rem;
+  }
+}
+
 .code-side {
   display: flex;
   flex-direction: column;
