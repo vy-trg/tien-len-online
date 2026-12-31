@@ -158,4 +158,5 @@ In the last row the single bot is the weaker one. Hard is clearly stronger than 
 
 ## Credits
 - Card faces: "English pattern" deck by Dmitry Fomin, Wikimedia Commons, CC0 1.0.
+- Card back: a lotus made for this app (`client/public/cards/back.svg`).
 - The patterned card back from "English_pattern_playing_cards_deck_PLUS.svg" (David Bellot, LGPL 2.1) is not used.
