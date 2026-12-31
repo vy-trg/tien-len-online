@@ -120,6 +120,12 @@ class Flights {
     for (const e of elements) this.animate(e, [{ opacity: 0 }, {}], { duration: FADE_MS });
   }
 
+  /** "The table is empty" would show between the cards that still fly over it. */
+  private showTextAfter(ms: number) {
+    const text = this.find(".table-empty");
+    if (text) this.animate(text, [{ opacity: 0 }, {}], { duration: FADE_MS, delay: ms });
+  }
+
   /** Puts a thing on the layer until its animation is over. */
   private launch(
     box: Box,
@@ -202,6 +208,8 @@ class Flights {
       });
     fans.forEach((cards) => send(cards, false));
     send(hand, true);
+    const most = Math.max(hand.length, ...fans.map((cards) => cards.length));
+    this.showTextAfter((most - 1) * DEAL_STEP_MS + DEAL_FLIGHT_MS);
   }
 
   play(before: Before, chop: boolean, word: string, reduced: boolean) {
@@ -323,6 +331,7 @@ class Flights {
     const felt = this.felt();
     const to = this.seat(leader);
     if (!felt || !to) return;
+    if (!reduced) this.showTextAfter(CLEAR_MS);
     // The play on the table last, so that it stays on top.
     [...table].reverse().forEach(({ card, box }, i) => {
       if (reduced) {
@@ -374,7 +383,7 @@ export function CardMotion({ view, flow }: { view: StateView; flow: Flow }) {
   const layer = useRef<HTMLDivElement>(null);
   const before = useRef<Before | null>(null);
   const flights = useRef<Flights | null>(null);
-  const { moves, dealing } = flow;
+  const { moves, dealSkipped } = flow;
   const stageOf = () => layer.current?.closest<HTMLElement>(".stage") ?? null;
 
   function start() {
@@ -408,9 +417,9 @@ export function CardMotion({ view, flow }: { view: StateView; flow: Flow }) {
   }, [moves]);
 
   useEffect(() => {
-    if (!dealing && flow.changes.deal) flights.current?.stop();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dealing]);
+    // Without a tap the last cards land by themselves, and the text on the table fades in.
+    if (dealSkipped) flights.current?.stop();
+  }, [dealSkipped]);
 
   // The places are no longer right once the table is turned.
   useEffect(() => () => flights.current?.stop(), [layout, rotated]);
