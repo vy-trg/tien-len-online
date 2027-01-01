@@ -10,8 +10,10 @@ export const HOLD_MS = 1000;
 export interface Flow {
   /** The newest view. */
   readonly view: StateView | null;
-  /** The connection it came through. */
+  /** The connection it came through, or the last word that I still wait. */
   readonly connection: number;
+  /** No view yet: I wait for the next game. */
+  readonly waiting: boolean;
   readonly changes: Changes;
   /** Counts the views that changed something. */
   readonly step: number;
@@ -31,6 +33,7 @@ export interface Flow {
 export const startFlow = (view: StateView | null, connection: number): Flow => ({
   view,
   connection,
+  waiting: false,
   changes: NO_CHANGES,
   step: 0,
   moves: 0,
@@ -41,8 +44,12 @@ export const startFlow = (view: StateView | null, connection: number): Flow => (
   won: false,
 });
 
+/** What to compare the first view of a game with if the game starts now. */
+export const beforeDeal = (view: StateView): StateView => ({ ...view, phase: "lobby" });
+
 interface Circumstances {
   connection: number;
+  waiting?: boolean;
   /** The tab was hidden, and `view` may be older than what comes next. */
   stale: boolean;
   /** Nobody sees the tab. */
@@ -52,11 +59,14 @@ interface Circumstances {
 }
 
 export function nextFlow(flow: Flow, view: StateView | null, now: Circumstances): Flow {
-  const { connection, stale, hidden, dealt } = now;
-  const prev = flow.view;
+  const { connection, waiting = false, stale, hidden, dealt } = now;
+  // For someone who waited here, the game starts now, like one that follows the lobby.
+  const dealtIn = flow.waiting && view?.phase === "playing";
+  const prev = dealtIn ? beforeDeal(view) : flow.view;
   if (!prev || !view || flow.connection !== connection) {
     // The counters go on, so that nothing takes an old number for a new one.
-    return { ...startFlow(view, connection), step: flow.step, moves: flow.moves };
+    const { step, moves } = flow;
+    return { ...startFlow(view, connection), waiting: waiting && !view, step, moves };
   }
   const found = stale ? NO_CHANGES : changesBetween(prev, view);
   const changes = { ...found, deal: found.deal && dealt !== view.gameId };
@@ -69,6 +79,7 @@ export function nextFlow(flow: Flow, view: StateView | null, now: Circumstances)
   return {
     view,
     connection,
+    waiting: false,
     changes,
     step: flow.step + (Object.values(changes).includes(true) ? 1 : 0),
     moves: flow.moves + ((deal || moved) && !hidden ? 1 : 0),

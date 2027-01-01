@@ -2,27 +2,31 @@ import { useState } from "react";
 import { AddBot } from "../components/AddBot";
 import { Badge, BotBadge, ErrorLine } from "../components/Common";
 import { Confetti, prefersReducedMotion } from "../components/Confetti";
+import { Dialog } from "../components/Dialog";
+import { InviteMore } from "../components/InviteCard";
 import { leaveCase, useLeaveDialog } from "../components/Leave";
 import { MatchTable, MatchWinner } from "../components/MatchResult";
 import { MatchSetting } from "../components/MatchSetting";
+import { NextPlayers } from "../components/NextPlayers";
 import { QuickRules } from "../components/QuickRules";
 import { signed } from "../components/signed";
 import { Notices, useStage } from "../components/Stage";
 import { TimerSetting } from "../components/TimerSetting";
 import { TopBar } from "../components/TopBar";
+import { forNextGame, isFull, MAX_PLAYERS } from "../game/roomPeople";
 import { useI18n } from "../i18nContext";
 import { useFocusOnce } from "../game/useGameFlow";
 import type { MessageKey } from "../i18n";
 import type { Difficulty, MatchTarget, StateView, TurnSeconds } from "../protocol";
 
-const MAX_PLAYERS = 4;
-
 interface Props {
   view: StateView;
+  code: string;
   error: string | null;
   again(): void;
   leave(): void;
   addBot(difficulty: Difficulty): void;
+  pickBot(waiting: number, seat: number): void;
   setTimer(seconds: TurnSeconds | null): void;
   setMatch(target: MatchTarget | null): void;
   onFullRules?(): void;
@@ -32,10 +36,12 @@ interface Props {
 
 export function Results({
   view,
+  code,
   error,
   again,
   leave,
   addBot,
+  pickBot,
   setTimer,
   setMatch,
   onFullRules,
@@ -45,6 +51,7 @@ export function Results({
   const { layout } = useStage();
   const body = useFocusOnce(takeFocus);
   const [rulesOpener, setRulesOpener] = useState<HTMLElement | null>(null);
+  const [inviteOpener, setInviteOpener] = useState<HTMLElement | null>(null);
   const isHost = view.host === view.seat;
   const leaving = useLeaveDialog(leaveCase(view), leave);
   const place = view.finishOrder.indexOf(view.seat) + 1;
@@ -59,7 +66,17 @@ export function Results({
   /** Someone left, or a bot was added. */
   const othersNext = next.length !== view.finishOrder.length || next.length < view.players.length;
   const ranking = [...view.players].sort((a, b) => b.score - a.score);
-  const nextGame = othersNext && (
+  const count = forNextGame(view);
+  const newcomers = (
+    <NextPlayers
+      waiting={view.waiting}
+      bots={next.filter((p) => p.bot)}
+      inMatch={view.match !== null}
+      pickBot={isHost ? pickBot : undefined}
+    />
+  );
+  // Who waits is announced above; the names without them would be wrong.
+  const nextGame = othersNext && view.waiting.length === 0 && (
     <p className="hint">{t("results.nextGame", { names: next.map((p) => p.name).join(", ") })}</p>
   );
   return (
@@ -149,26 +166,23 @@ export function Results({
           </section>
         )}
 
-        <MatchSetting view={view} setMatch={setMatch} />
-        <TimerSetting view={view} setTimer={setTimer} />
+        <MatchSetting isHost={isHost} match={view.match} setMatch={setMatch} />
+        <TimerSetting isHost={isHost} turnSeconds={view.turnSeconds} setTimer={setTimer} />
       </div>
 
       <Notices />
 
       <div className="actions">
+        {/* On its side a phone has no room above the button, which has to stay in sight. */}
+        {layout === "portrait" && newcomers}
         {isHost ? (
           <>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={next.length < 2}
-              onClick={again}
-            >
+            <button type="button" className="btn btn-primary" disabled={count < 2} onClick={again}>
               {t(matchOver ? "match.new" : "results.playAgain")}
             </button>
             {nextGame}
-            {next.length < 2 && <p className="hint">{t("results.needBot")}</p>}
-            {next.length < MAX_PLAYERS && <AddBot addBot={addBot} />}
+            {count < 2 && <p className="hint">{t("results.needBot")}</p>}
+            {count < MAX_PLAYERS && <AddBot addBot={addBot} />}
           </>
         ) : (
           <>
@@ -176,12 +190,33 @@ export function Results({
             {nextGame}
           </>
         )}
+        {layout === "landscape" && newcomers}
+        <button
+          type="button"
+          className="btn"
+          aria-haspopup="dialog"
+          onClick={(e) => setInviteOpener(e.currentTarget)}
+        >
+          {t("invite.button")}
+        </button>
         <button type="button" className="btn btn-quiet" onClick={leaving.open}>
           {t("results.leave")}
         </button>
         <ErrorLine code={error} />
       </div>
       {leaving.dialog}
+      {inviteOpener && (
+        <Dialog
+          title={t("invite.title")}
+          returnTo={inviteOpener}
+          onClose={() => setInviteOpener(null)}
+          sheet
+        >
+          <div className="sheet-body">
+            <InviteMore code={code} full={isFull(view)} />
+          </div>
+        </Dialog>
+      )}
       {rulesOpener && (
         <QuickRules
           returnTo={rulesOpener}

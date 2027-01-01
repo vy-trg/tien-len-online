@@ -1,6 +1,6 @@
 import type { Card } from "@tien-len/rules";
 import { readSession, readStorage, removeStorage, writeSession, writeStorage } from "../storage";
-import type { Difficulty, MatchTarget, StateView, TurnSeconds } from "../protocol";
+import type { Difficulty, MatchTarget, StateView, TurnSeconds, WaitingView } from "../protocol";
 
 /** The part of a socket.io client the store uses, so tests can fake it. */
 export interface NetSocket {
@@ -38,13 +38,15 @@ export interface ClientState {
   /** The server closed this socket because the seat was opened elsewhere; wait for the player. */
   kicked: boolean;
   view: StateView | null;
+  /** Instead of `view` while the player waits for the next game. */
+  waiting: WaitingView | null;
   /**
    * When `view` arrived: its remaining times count from here. Null while it may be out of date,
    * because the tab was hidden and no fresh state has come since.
    */
   clockFrom: number | null;
   /**
-   * Which connection `view` came through. The first view of each is only a new start: what
+   * Which connection `view` or `waiting` came through. The first view of each is only a new start: what
    * happened before it was missed.
    */
   connection: number;
@@ -54,6 +56,8 @@ export interface ClientState {
   auto: { seat: number; cards: Card[] | null } | null;
   /** The newest player who left during the game, for a moment. */
   left: { name: string } | null;
+  /** The newest person who joined during or after a game, for a moment. */
+  joined: { name: string; back: boolean } | null;
   session: Session | null;
   /** The reason the last action failed, until the next action. */
   error: string | null;
@@ -63,6 +67,12 @@ export interface ClientState {
 }
 
 const SESSION_KEY = "tienlen.session";
+/**
+ * The seats this browser gave up, newest first. Joining the same room with the token brings the
+ * points back. Apart from the session, so that nothing rejoins by itself.
+ */
+const FORMER_KEY = "tienlen.formerSeats";
+const MAX_FORMER = 5;
 /** Set while this tab shows a running game, so a page reload can be told from a fresh visit. */
 const IN_GAME_KEY = "tienlen.inGame";
 const RECONNECTED_MS = 3000;
@@ -75,19 +85,31 @@ const CONNECT_LIMIT_MS = 2 * 60_000;
 const HIDDEN_LIMIT_MS = 10 * 60_000;
 const REJOIN_TRIES = 3;
 
-function loadSession(): Session | null {
-  const raw = readStorage(SESSION_KEY);
-  if (!raw) return null;
+function load(key: string): unknown {
   try {
-    const parsed: unknown = JSON.parse(raw);
-    const s = parsed as Partial<Session> | null;
-    if (typeof s?.code === "string" && typeof s.seatToken === "string") {
-      return { code: s.code, seatToken: s.seatToken };
-    }
+    return JSON.parse(readStorage(key) ?? "null");
   } catch {
-    // fall through: a corrupt value is the same as none
+    return null; // a corrupt value is the same as none
   }
-  return null;
+}
+
+function toSession(value: unknown): Session | null {
+  const s = value as Partial<Session> | null;
+  return typeof s?.code === "string" && typeof s.seatToken === "string"
+    ? { code: s.code, seatToken: s.seatToken }
+    : null;
+}
+
+const loadSession = () => toSession(load(SESSION_KEY));
+
+function formerSeats(): Session[] {
+  const saved = load(FORMER_KEY);
+  return Array.isArray(saved) ? saved.flatMap((s) => toSession(s) ?? []) : [];
+}
+
+function rememberSeat(seat: Session) {
+  const others = formerSeats().filter((s) => s.code !== seat.code);
+  writeStorage(FORMER_KEY, JSON.stringify([seat, ...others].slice(0, MAX_FORMER)));
 }
 
 export function createStore(socket: NetSocket) {
@@ -97,11 +119,13 @@ export function createStore(socket: NetSocket) {
     starting: false,
     kicked: false,
     view: null,
+    waiting: null,
     clockFrom: null,
     connection: 0,
     moved: false,
     auto: null,
     left: null,
+    joined: null,
     session: loadSession(),
     error: null,
     notice: null,
@@ -174,10 +198,11 @@ export function createStore(socket: NetSocket) {
   }
 
   function dropSession(patch: Partial<ClientState> = {}) {
-    removeStorage(SESSION_KEY);
+    // Another tab may have joined again since, with a token of its own.
+    if (loadSession()?.seatToken === state.session?.seatToken) removeStorage(SESSION_KEY);
     writeSession(IN_GAME_KEY, "");
     connectionLost = false;
-    set({ session: null, view: null, ...patch });
+    set({ session: null, view: null, waiting: null, ...patch });
     close();
   }
 
@@ -302,12 +327,16 @@ export function createStore(socket: NetSocket) {
         sync();
         return;
       }
+      // The answer to our own leaving may have been lost, so the seat may still be worth something.
+      if (ack.code === "INVALID_TOKEN" && loadSession()?.seatToken === session.seatToken) {
+        rememberSeat(session);
+      }
       if (ack.code === "INVALID_TOKEN" || ack.code === "ROOM_NOT_FOUND") {
         return dropSession({ notice: "SESSION_EXPIRED" });
       }
       if (ack.code === "NETWORK" && attempt < REJOIN_TRIES) {
         rejoinTimer = setTimeout(
-          () => state.connected && state.view === null && rejoin(attempt + 1),
+          () => state.connected && !state.view && !state.waiting && rejoin(attempt + 1),
           RETRY_MS,
         );
       } else {
@@ -344,7 +373,7 @@ export function createStore(socket: NetSocket) {
     rejoin();
   });
   socket.on("disconnect", (reason: string) => {
-    if (state.view) connectionLost = true;
+    if (state.view || state.waiting) connectionLost = true;
     // After "io server disconnect" socket.io does not retry by itself, and we must not either:
     // two tabs holding the same seat would kick each other forever.
     const kicked = reason === "io server disconnect";
@@ -359,23 +388,32 @@ export function createStore(socket: NetSocket) {
     const resumed = state.error === "GAME_PAUSED" && !view.pause;
     set({
       view,
+      waiting: null,
       clockFrom: outOfDate ? null : viewAt,
       connection: connections,
       moved: movedIn !== null && movedIn === `${view.gameId}/${view.turn}`,
       error: samePhase && !resumed ? state.error : null,
     });
   });
-  function showNews(news: Pick<ClientState, "auto" | "left">) {
-    set(news);
+  socket.on("waiting", (waiting: WaitingView) => {
+    writeSession(IN_GAME_KEY, "");
+    const samePhase = state.waiting?.phase === waiting.phase;
+    set({
+      waiting,
+      view: null,
+      connection: connections,
+      error: samePhase ? state.error : null,
+    });
+  });
+  function showNews(news: Partial<Pick<ClientState, "auto" | "left" | "joined">>) {
+    const none = { auto: null, left: null, joined: null };
+    set({ ...none, ...news });
     clearTimeout(newsTimer);
-    newsTimer = setTimeout(() => set({ auto: null, left: null }), NEWS_MS);
+    newsTimer = setTimeout(() => set(none), NEWS_MS);
   }
-  socket.on("turn:auto", (auto: NonNullable<ClientState["auto"]>) =>
-    showNews({ auto, left: null }),
-  );
-  socket.on("player:left", (left: NonNullable<ClientState["left"]>) =>
-    showNews({ auto: null, left }),
-  );
+  socket.on("turn:auto", (auto: NonNullable<ClientState["auto"]>) => showNews({ auto }));
+  socket.on("player:left", (left: NonNullable<ClientState["left"]>) => showNews({ left }));
+  socket.on("player:joined", (joined: NonNullable<ClientState["joined"]>) => showNews({ joined }));
 
   document.addEventListener("visibilitychange", onVisibilityChange);
   onVisibilityChange(); // the page may have been opened in a background tab
@@ -395,17 +433,23 @@ export function createStore(socket: NetSocket) {
     },
     async join(code: string, name: string) {
       const normalized = code.trim().toUpperCase();
-      const ack = await enter("room:join", { code: normalized, name });
+      const seatToken = formerSeats().find((s) => s.code === normalized)?.seatToken;
+      const ack = await enter("room:join", { code: normalized, name, seatToken });
       if (ack.ok) saveSession({ code: normalized, seatToken: String(ack.seatToken) });
       return ack.ok;
     },
     async leave() {
+      const { session } = state;
       const ack = await act("room:leave");
-      if (ack.ok) dropSession();
+      if (ack.ok) {
+        if (session) rememberSeat(session);
+        dropSession();
+      }
       return ack.ok;
     },
     start: () => act("game:start"),
     addBot: (difficulty: Difficulty) => act("room:addBot", { difficulty }),
+    pickBot: (waiting: number, seat: number) => act("room:pickBot", { waiting, seat }),
     again: () => act("game:again"),
     setTimer: (seconds: TurnSeconds | null) => act("room:setTimer", { seconds }),
     setMatch: (target: MatchTarget | null) => act("room:setMatch", { target }),

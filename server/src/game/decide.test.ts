@@ -18,7 +18,7 @@ const events = (d: ReturnType<typeof decideStart>): GameEvent[] => {
 };
 
 describe("decide", () => {
-  it("join: assigns the next seat, ROOM_FULL at 4, GAME_ALREADY_STARTED after start", () => {
+  it("join: assigns the next seat, ROOM_FULL at 4, waits after the start", () => {
     const d = decideJoin(lobby(2), "Z", "hash");
     expect(d).toEqual({
       ok: true,
@@ -29,7 +29,10 @@ describe("decide", () => {
       applyEvent,
       lobby(2),
     );
-    expect(decideJoin(started, "Z", "h")).toEqual({ ok: false, code: "GAME_ALREADY_STARTED" });
+    expect(decideJoin(started, "Z", "h")).toEqual({
+      ok: true,
+      events: [{ type: "WaiterJoined", payload: { id: 0, name: "Z", tokenHash: "h" } }],
+    });
   });
 
   it("start: host only, 2..4 players, only once", () => {

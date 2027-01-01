@@ -1,5 +1,5 @@
 import { card, type Card } from "@tien-len/rules";
-import type { PlayerView, StateView } from "../protocol";
+import type { PlayerView, StateView, WaiterView, WaitingView } from "../protocol";
 
 export const cards = (text: string): Card[] => (text === "" ? [] : text.split(" ").map(card));
 
@@ -34,7 +34,41 @@ export const viewOf = (over: Partial<StateView> = {}): StateView => ({
   clock: null,
   pause: null,
   myAuto: null,
+  waiting: [],
   match: null,
   turn: null,
+  ...over,
+});
+
+export const waiter = (id: number, over: Partial<WaiterView> = {}): WaiterView => ({
+  id,
+  name: ["Minh", "Bo", "Dung"][id] ?? `W${id}`,
+  host: false,
+  disconnected: false,
+  back: false,
+  score: 0,
+  points: 0,
+  replaces: null,
+  ...over,
+});
+
+/** I am Minh and wait while An (host), Lan and two bots play. */
+export const waitingViewOf = (over: Partial<WaitingView> = {}): WaitingView => ({
+  phase: "playing",
+  me: 0,
+  gameId: "room:1",
+  players: ["An", "Lan", "Bot 1", "Bot 2"].map((name, seat) => ({
+    seat,
+    name,
+    bot: seat > 1,
+    difficulty: seat > 1 ? "medium" : null,
+    score: [3, 1, -1, -3][seat]!,
+    points: 0,
+    host: seat === 0,
+    disconnected: false,
+  })),
+  waiting: [waiter(0, { replaces: 3 })],
+  turnSeconds: 30,
+  match: null,
   ...over,
 });

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { seededRandomInt } from "../../server/src/game/prng";
 import { App } from "./App";
@@ -6,11 +6,11 @@ import { SoundProvider } from "./components/Sound";
 import { Stage } from "./components/Stage";
 import { I18nProvider } from "./i18nContext";
 import { createStore } from "./net/store";
-import type { StateView } from "./protocol";
+import type { StateView, WaitingView } from "./protocol";
 import { Practice } from "./screens/Practice";
 import { FakeAudioContext } from "./testing/fakeAudio";
 import { FakeSocket } from "./testing/fakeSocket";
-import { cards, player, viewOf } from "./testing/view";
+import { cards, player, viewOf, waitingViewOf } from "./testing/view";
 
 const heard: string[] = [];
 vi.mock("./sounds", () => ({
@@ -67,7 +67,7 @@ afterEach(() => {
 });
 
 /** In a room, with `first` on the screen and the sound unlocked. */
-async function open(first: StateView) {
+async function open(first: StateView | WaitingView) {
   const socket = new FakeSocket();
   render(<App store={createStore(socket)} bannerDelayMs={0} />);
   const next = async (...views: StateView[]) => {
@@ -76,7 +76,8 @@ async function open(first: StateView) {
   };
   act(() => socket.connectNow());
   await wait(0);
-  await next(first);
+  act(() => socket.fire("me" in first ? "waiting" : "state", first));
+  await wait(0);
   tap();
   act(() => FakeAudioContext.made[0]!.run());
   await wait(200);
@@ -407,6 +408,73 @@ describe("cards that move", () => {
     expect(layer().children).toHaveLength(0);
     expect(animations.length).toBeGreaterThan(0);
     expect(sounds()).toEqual(["chop"]);
+  });
+
+  describe("dealt in after waiting", () => {
+    const results = waitingViewOf({ phase: "finished" });
+
+    it("the cards fly and sound as for everyone else, then it is my turn", async () => {
+      const { next } = await open(results);
+      expect(sounds()).toEqual([]);
+      await next(viewOf());
+      expect(sounds()).toEqual(["deal x13"]);
+      await wait(20);
+      expect(flying()).toBe(52);
+      await wait(1400);
+      expect(sounds()).toEqual(["turn later"]);
+      // Every later view is compared as usual.
+      await next(viewOf({ whoseTurn: 1, table: table("3S", 0) }));
+      expect(sounds()).toEqual(["play"]);
+    });
+
+    it("only the deal when someone else leads, once, also if another view follows at once", async () => {
+      const { next } = await open(waitingViewOf());
+      await next(lan, { ...lan, disconnected: [2] });
+      await next({ ...lan, disconnected: [] });
+      await wait(1400);
+      expect(sounds()).toEqual(["deal x13"]);
+    });
+
+    it("shows the newest state without the deal if the first play was already made", async () => {
+      const { next } = await open(results);
+      const players = [player(0), player(1, { cardCount: 12 }), player(2), player(3)];
+      await next(viewOf({ players, table: table("3S") }));
+      await wait(20);
+      expect(flying()).toBe(0);
+      await wait(1400);
+      expect(sounds()).toEqual([]);
+    });
+
+    it("nothing after a connection that was lost while the game started", async () => {
+      const { socket, next } = await open(results);
+      act(() => socket.dropNow());
+      act(() => socket.connectNow());
+      await next(viewOf());
+      await wait(1400);
+      expect(flying()).toBe(0);
+      expect(sounds()).toEqual([]);
+    });
+
+    it("the deal after a connection that came back before the game started", async () => {
+      const { socket, next } = await open(results);
+      act(() => socket.dropNow());
+      act(() => socket.connectNow());
+      act(() => socket.fire("waiting", results));
+      await next(lan);
+      expect(sounds()).toEqual(["deal x13"]);
+    });
+
+    it("a reload during the deal does not deal again", async () => {
+      const { next } = await open(results);
+      await next(viewOf());
+      await wait(300);
+      cleanup();
+      sounds();
+      await open(viewOf());
+      await wait(1400);
+      expect(flying()).toBe(0);
+      expect(sounds()).toEqual([]);
+    });
   });
 });
 

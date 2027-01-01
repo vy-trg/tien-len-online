@@ -1,7 +1,7 @@
 import type { Server } from "socket.io";
 import type { EventStore } from "../db/eventStore";
 import type { GameEvent } from "../game/events";
-import type { StateView } from "../game/view";
+import type { StateView, WaitingView } from "../game/view";
 import { recoverRooms } from "../recovery";
 import { RoomRegistry } from "../rooms";
 import { registerSocketHandlers } from "../socket";
@@ -17,6 +17,8 @@ export class FakeClient {
   received: { event: string; payload: unknown }[] = [];
   code = "";
   seatToken = "";
+  /** What the server said to its room:join. */
+  answer: Ack | undefined;
   private listeners = new Map<string, Listener[]>();
   readonly conn = { close: () => this.drop() };
 
@@ -44,6 +46,10 @@ export class FakeClient {
   }
   get view(): StateView {
     return this.of("state").at(-1) as StateView;
+  }
+  /** What someone who waits for the next game was sent last. */
+  get waiting(): WaitingView {
+    return this.of("waiting").at(-1) as WaitingView;
   }
 }
 
@@ -129,6 +135,14 @@ export function createFakeServer(store = new MemoryStore(), seed = 77) {
       }
       for (let i = 0; i < bots; i++) await host.send("room:addBot", { difficulty: "easy" });
       return clients;
+    },
+    /** Joins like a phone with this name; `seatToken` is one it kept from this room. */
+    async join(code: string, name: string, seatToken?: string) {
+      const client = open();
+      client.code = code;
+      client.answer = await client.send("room:join", { code, name, seatToken });
+      client.seatToken = String(client.answer.seatToken);
+      return client;
     },
     async rejoin(old: FakeClient) {
       const client = open();

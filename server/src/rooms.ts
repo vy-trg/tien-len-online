@@ -36,6 +36,8 @@ export interface Room {
   lastActivity: number;
   /** Live connection per human seat. A human seat missing here is shown as disconnected. */
   readonly sockets: Map<number, Socket>;
+  /** Live connection per person who waits for the next game, by their id. */
+  readonly waiterSockets: Map<number, Socket>;
   /** Pending bot move, if it is a bot's turn. */
   botTimer: Timer | undefined;
   clock: TurnClock | undefined;
@@ -73,6 +75,7 @@ export function createRoom(init: {
     turn: init.turn ?? 0,
     lastActivity: init.now,
     sockets: new Map(),
+    waiterSockets: new Map(),
     botTimer: undefined,
     clock: undefined,
     clockTimer: undefined,

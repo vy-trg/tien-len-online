@@ -1,8 +1,7 @@
 import { useId, type MouseEvent } from "react";
-import type { StateView } from "../protocol";
 
 interface Props<T> {
-  view: StateView;
+  isHost: boolean;
   title: string;
   choices: readonly T[];
   value: T;
@@ -12,7 +11,7 @@ interface Props<T> {
 
 /** An option for the room: the host chooses, everyone else sees the choice. */
 export function RoomSetting<T extends number | null>({
-  view,
+  isHost,
   title,
   choices,
   value,
@@ -20,7 +19,7 @@ export function RoomSetting<T extends number | null>({
   choose,
 }: Props<T>) {
   const labelId = useId();
-  if (view.host !== view.seat) {
+  if (!isHost) {
     return (
       <p className="room-setting">
         {`${title}: `}

@@ -103,7 +103,8 @@ h2 {
 
 /* On these backgrounds the usual colour of the outline has too little contrast. */
 [aria-pressed="true"]:not(.hand-card):focus-visible,
-.code-card :focus-visible {
+.code-card :focus-visible,
+.next-players :focus-visible {
   outline-color: currentColor;
 }
 
@@ -420,40 +421,144 @@ input[aria-invalid="true"] {
 
 /* ---------- lobby ---------- */
 
-.code-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding: 1rem;
+.code-card,
+.felt-note,
+.next-players {
   border-radius: var(--radius);
   background: var(--felt);
   color: var(--felt-ink);
+}
+
+.code-card {
+  padding: 0.75rem;
   text-align: center;
+  /* The room for the code depends on the card, which is also on the sheet. */
+  container-type: inline-size;
+}
+
+.code-card-body {
+  --qr: clamp(10rem, 42cqw, 12rem);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--qr);
+  gap: 0.75rem;
+}
+
+/* A phone on its side: all of the QR code has to fit in what the sheet shows at once. */
+@container stage (max-height: 30rem) {
+  .code-card-body {
+    --qr: 10rem;
+  }
+}
+
+.code-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.5rem;
 }
 
 .code-card .label,
 .code-card .hint {
   color: inherit;
-  opacity: 0.85;
 }
 
-.code-card .hint {
-  min-height: 1.3em;
+.code-card [role="status"]:not(:empty) {
+  margin-top: 0.5rem;
 }
 
-.code-card .btn {
+.code-card .btn,
+.next-players .btn {
+  min-height: 2.75rem;
+  padding-inline: 0.4rem;
   border-color: var(--felt-ink);
   background: transparent;
   color: var(--felt-ink);
 }
 
 .room-code {
-  font-size: 3rem;
+  /* Five letters fill what the QR code leaves. */
+  font-size: clamp(1.25rem, (100cqw - var(--qr) - 0.75rem) * 0.23, 3rem);
   font-weight: 800;
-  letter-spacing: 0.25em;
-  padding-left: 0.25em;
+  line-height: 1.2;
+  letter-spacing: 0.1em;
+  padding-left: 0.1em;
+  white-space: nowrap;
   user-select: all;
   -webkit-user-select: all;
+}
+
+.qr-side .hint {
+  margin-top: 0.3rem;
+}
+
+/* The same in both colour modes: scanners want dark on white. */
+.qr {
+  display: block;
+  width: var(--qr);
+  height: var(--qr);
+  border-radius: 6px;
+}
+
+.qr rect {
+  fill: #fff;
+}
+
+.qr path {
+  fill: #000;
+}
+
+.felt-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 1rem;
+  text-align: center;
+}
+
+.felt-note strong {
+  font-size: 1.125rem;
+}
+
+/* Who comes in with the next game. */
+.next-players {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  list-style: none;
+}
+
+.next-players li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.next-players p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.next-players strong,
+.next-players span {
+  display: block;
+}
+
+.next-players span {
+  font-size: 0.875rem;
+}
+
+.next-players .btn {
+  flex: none;
+  min-width: 4rem;
+}
+
+.bot-levels [aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--bg);
 }
 
 .seats,
@@ -2059,10 +2164,17 @@ html:has(.stage) {
     grid-area: bar;
   }
 
-  > .banner {
+  > .banner,
+  > .toast {
     position: static;
     grid-area: notice;
     border-radius: 10px;
+  }
+
+  > .toast {
+    justify-self: center;
+    max-width: 100%;
+    transform: none;
   }
 
   .actions {

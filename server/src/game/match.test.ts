@@ -227,9 +227,11 @@ describe("leaving during a match", () => {
     expect(match(end(next, [1, 0]))).toMatchObject({ points: [10, 3], winner: 0 });
   });
 
-  it("does not let a person take a seat after the first game", () => {
+  it("a person who joins after the first game starts the next one with 0 points", () => {
     const state = leave(games(matchRoom(3), [0, 1, 2]), 2);
-    expect(decideJoin(state, "New", "h")).toEqual({ ok: false, code: "GAME_ALREADY_STARTED" });
+    const joined = decideJoin(state, "New", "h");
+    if (!joined.ok) throw new Error(joined.code);
+    expect(points(again(apply(state, joined.events)))).toEqual([3, 2, 0]);
   });
 
   it("in the lobby keeps the choice, and the first game has a 0 for every seat", () => {

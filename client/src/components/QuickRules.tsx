@@ -13,6 +13,7 @@ import { useI18n } from "../i18nContext";
 import { Dialog } from "./Dialog";
 import { ErrorLine } from "./Common";
 import { Figure } from "./Figure";
+import { InviteMore, type Invite } from "./InviteCard";
 import { PauseButton, type PauseControl } from "./PauseButton";
 
 const CARD_WIDTH = 36;
@@ -35,12 +36,14 @@ interface Props {
     onResume?(): void;
     error: string | null;
   };
+  /** Only in a room in which a game has started; the lobby shows its code itself. */
+  invite?: Invite;
   /** Only where leaving the screen interrupts nothing. */
   onFullRules?(): void;
 }
 
 /** A short version of the rules on top of the current screen, which stays mounted. */
-export function QuickRules({ returnTo, onClose, status, onFullRules }: Props) {
+export function QuickRules({ returnTo, onClose, status, invite, onFullRules }: Props) {
   const { t } = useI18n();
   const names = (cards: readonly Card[]) => cards.map(shortCard).join(" ");
   const pairs = BEAT_EXAMPLES.find((e) => e.on.type === "pair");
@@ -80,6 +83,11 @@ export function QuickRules({ returnTo, onClose, status, onFullRules }: Props) {
       {status?.error && <ErrorLine code={status.error} />}
       {/* Focusable, so the keyboard can scroll it. */}
       <div className="sheet-body" tabIndex={0} role="region" aria-label={t("quick.title")}>
+        {invite && (
+          <Part title={t("invite.title")}>
+            <InviteMore {...invite} />
+          </Part>
+        )}
         <Part title={t("quick.goal.title")}>
           <p>{t("rules.goal.1")}</p>
           <p>{t("rules.order.1")}</p>
