@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StateView } from "../protocol";
 import { readSession, writeSession } from "../storage";
-import { DEAL_FLIGHT_MS, DEAL_STEP_MS, HOLD_MS, nextFlow, startFlow, type Flow } from "./flow";
+import {
+  beforeDeal,
+  DEAL_FLIGHT_MS,
+  DEAL_STEP_MS,
+  HOLD_MS,
+  nextFlow,
+  startFlow,
+  type Flow,
+} from "./flow";
 
 const DEALT_KEY = "tienlen.dealt";
 const CARDS = 13;
@@ -12,6 +20,8 @@ const isHidden = () => document.visibilityState === "hidden";
 interface Options {
   /** Changes when a lost connection is back; the first view after that is a new start. */
   connection?: number;
+  /** There is no view because the player waits for the next game. */
+  waiting?: boolean;
   /** `view` may be older than what comes next. */
   stale?: boolean;
   /** The first view is a game that starts now, not one that was joined late. */
@@ -21,23 +31,25 @@ interface Options {
 /** What happens in the game on the screen, from one view to the next. */
 export function useGameFlow(
   view: StateView | null,
-  { connection = 0, stale = false, startsNow = false }: Options = {},
+  { connection = 0, waiting = false, stale = false, startsNow = false }: Options = {},
 ) {
   const advance = (from: Flow) =>
     nextFlow(from, view, {
       connection,
+      waiting,
       stale: stale && !isHidden(),
       hidden: isHidden(),
       dealt: readSession(DEALT_KEY),
     });
   const [stored, setFlow] = useState(() =>
     startsNow && view
-      ? advance(startFlow({ ...view, phase: "lobby" }, connection))
+      ? advance(startFlow(beforeDeal(view), connection))
       : startFlow(view, connection),
   );
   let flow = stored;
   // During rendering, so that no frame shows the results before the table is held.
-  if (stored.view !== view || stored.connection !== connection) {
+  const same = stored.view === view && stored.connection === connection;
+  if (!same || stored.waiting !== (waiting && !view)) {
     flow = advance(stored);
     setFlow(flow);
   }

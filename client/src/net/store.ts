@@ -46,7 +46,7 @@ export interface ClientState {
    */
   clockFrom: number | null;
   /**
-   * Which connection `view` came through. The first view of each is only a new start: what
+   * Which connection `view` or `waiting` came through. The first view of each is only a new start: what
    * happened before it was missed.
    */
   connection: number;
@@ -398,7 +398,12 @@ export function createStore(socket: NetSocket) {
   socket.on("waiting", (waiting: WaitingView) => {
     writeSession(IN_GAME_KEY, "");
     const samePhase = state.waiting?.phase === waiting.phase;
-    set({ waiting, view: null, error: samePhase ? state.error : null });
+    set({
+      waiting,
+      view: null,
+      connection: connections,
+      error: samePhase ? state.error : null,
+    });
   });
   function showNews(news: Partial<Pick<ClientState, "auto" | "left" | "joined">>) {
     const none = { auto: null, left: null, joined: null };

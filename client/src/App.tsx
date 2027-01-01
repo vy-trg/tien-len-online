@@ -65,6 +65,7 @@ function Screens({ store, bannerDelayMs = 800 }: Props) {
   const { clockFrom, moved, connection: viaConnection } = state;
   const { flow, takeFocus } = useGameFlow(view, {
     connection: viaConnection,
+    waiting: waiting !== null,
     stale: clockFrom === null,
   });
   useGameSounds(flow, { clockFrom, moved });
